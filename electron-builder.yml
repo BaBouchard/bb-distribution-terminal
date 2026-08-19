@@ -34,8 +34,6 @@ nsis:
   include: build/installer.nsh
   artifactName: BB-Distribution-Terminal-Setup-${version}.${ext}
   displayLanguageSelector: false
-  installerLanguages:
-    - English
 portable:
   artifactName: BB-Distribution-Terminal-Portable-${version}.${ext}
 publish:

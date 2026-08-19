@@ -1,6 +1,6 @@
 {
   "name": "bb-distribution-terminal",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Master operations terminal for BB Distribution — capital, inventory, inbound shipments, and deals.",
   "main": "./out/main/index.js",
   "author": "BB Distribution",
@@ -10,7 +10,7 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "preview": "electron-vite preview",
-    "build:win": "electron-vite build && electron-builder --win --x64",
+    "build:win": "electron-vite build && electron-builder --win --x64 --publish never",
     "build:unpack": "electron-vite build && electron-builder --dir"
   },
   "dependencies": {
