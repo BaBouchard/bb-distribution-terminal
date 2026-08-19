@@ -1,7 +1,7 @@
 {
   "name": "bb-distribution-terminal",
-  "version": "1.0.1",
-  "description": "Master operations terminal for BB Distribution — capital, inventory, inbound shipments, and deals.",
+  "version": "1.0.2",
+  "description": "Master operations terminal for BB Distribution: capital, inventory, inbound shipments, and deals.",
   "main": "./out/main/index.js",
   "author": "BB Distribution",
   "homepage": "https://github.com/BaBouchard/bb-distribution-terminal",

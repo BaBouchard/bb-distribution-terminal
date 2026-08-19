@@ -12,7 +12,7 @@ extraResources:
     to: sql-wasm.wasm
 asar: true
 win:
-  icon: build/icon.png
+  icon: build/icon.ico
   target:
     - nsis
     - portable
@@ -26,12 +26,9 @@ nsis:
   createDesktopShortcut: always
   createStartMenuShortcut: true
   shortcutName: BB Distribution Terminal
-  installerIcon: build/icon.png
-  uninstallerIcon: build/icon.png
   license: LICENSE
   runAfterFinish: true
   deleteAppDataOnUninstall: false
-  include: build/installer.nsh
   artifactName: BB-Distribution-Terminal-Setup-${version}.${ext}
   displayLanguageSelector: false
 portable:
