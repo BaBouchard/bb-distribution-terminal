@@ -1,26 +1,30 @@
 import { useState, type JSX } from 'react'
 import { Modal } from '../components/Modal'
 import { money, when } from '../lib/format'
-import type { Deal } from '@shared/types'
+import type { CapitalAccount, Deal } from '@shared/types'
 
 export function Deals({
   deals,
+  accounts,
   currency,
   onRefresh
 }: {
   deals: Deal[]
+  accounts: CapitalAccount[]
   currency: string
   onRefresh: () => Promise<void>
 }): JSX.Element {
   const [creating, setCreating] = useState(false)
   const [closing, setClosing] = useState<Deal | null>(null)
   const [actualReturn, setActualReturn] = useState('')
+  const [returnAccountId, setReturnAccountId] = useState('')
   const [error, setError] = useState('')
   const [form, setForm] = useState({
     name: '',
     counterparty: '',
     capitalAllocated: '',
     expectedReturn: '',
+    fundedAccountId: '',
     notes: ''
   })
 
@@ -31,6 +35,7 @@ export function Deals({
       counterparty: form.counterparty,
       capitalAllocated: Number(form.capitalAllocated),
       expectedReturn: form.expectedReturn ? Number(form.expectedReturn) : null,
+      fundedAccountId: form.fundedAccountId ? Number(form.fundedAccountId) : null,
       notes: form.notes
     })
     if (!result.ok) {
@@ -38,14 +43,18 @@ export function Deals({
       return
     }
     setCreating(false)
-    setForm({ name: '', counterparty: '', capitalAllocated: '', expectedReturn: '', notes: '' })
+    setForm({ name: '', counterparty: '', capitalAllocated: '', expectedReturn: '', fundedAccountId: '', notes: '' })
     await onRefresh()
   }
 
   async function closeDeal(): Promise<void> {
     if (!closing) return
     setError('')
-    const result = await window.api.closeDeal(closing.id, Number(actualReturn))
+    const result = await window.api.closeDeal(
+      closing.id,
+      Number(actualReturn),
+      returnAccountId ? Number(returnAccountId) : closing.fundedAccountId
+    )
     if (!result.ok) {
       setError(result.error || 'Could not close deal')
       return
@@ -97,6 +106,7 @@ export function Deals({
                       onClick={() => {
                         setClosing(deal)
                         setActualReturn(String(deal.expectedReturn ?? deal.capitalAllocated))
+                        setReturnAccountId(deal.fundedAccountId ? String(deal.fundedAccountId) : '')
                       }}
                     >
                       Close
@@ -140,6 +150,20 @@ export function Deals({
               />
             </label>
             <label className="full">
+              Fund from source
+              <select
+                value={form.fundedAccountId}
+                onChange={(event) => setForm({ ...form, fundedAccountId: event.target.value })}
+              >
+                <option value="">Default cash source</option>
+                {accounts.map((account) => (
+                  <option key={account.id} value={account.id}>
+                    {account.name} ({account.kind.replace('_', ' ')})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="full">
               Notes
               <textarea value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} />
             </label>
@@ -164,6 +188,16 @@ export function Deals({
           <label>
             Actual return
             <input value={actualReturn} onChange={(event) => setActualReturn(event.target.value)} />
+          </label>
+          <label>
+            Return to source
+            <select value={returnAccountId} onChange={(event) => setReturnAccountId(event.target.value)}>
+              {accounts.map((account) => (
+                <option key={account.id} value={account.id}>
+                  {account.name}
+                </option>
+              ))}
+            </select>
           </label>
           <div className="modal-actions">
             <button className="btn ghost" onClick={() => setClosing(null)}>

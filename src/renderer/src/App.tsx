@@ -4,22 +4,23 @@ import { Capital } from './pages/Capital'
 import { Dashboard } from './pages/Dashboard'
 import { Deals } from './pages/Deals'
 import { Inventory } from './pages/Inventory'
+import { Orders } from './pages/Orders'
 import { SettingsPage } from './pages/Settings'
-import { Shipments } from './pages/Shipments'
 import type {
+  CapitalAccount,
   CapitalEvent,
   DashboardData,
   Deal,
+  Order,
   PageId,
   Product,
-  Settings,
-  Shipment
+  Settings
 } from '@shared/types'
 
 const TITLES: Record<PageId, string> = {
   dashboard: 'Command dashboard',
   inventory: 'Inventory desk',
-  shipments: 'Inbound shipments',
+  orders: 'Orders',
   capital: 'Capital desk',
   deals: 'Working capital deals',
   settings: 'Terminal settings'
@@ -38,16 +39,17 @@ const emptyDashboard: DashboardData = {
   openDeals: 0,
   lowStockCount: 0,
   recentActivity: [],
-  inventoryByCategory: [],
-  inboundByStatus: []
+  capitalByAccount: [],
+  shipmentPins: []
 }
 
 export default function App(): JSX.Element {
   const [page, setPage] = useState<PageId>('dashboard')
   const [dashboard, setDashboard] = useState<DashboardData>(emptyDashboard)
   const [products, setProducts] = useState<Product[]>([])
-  const [shipments, setShipments] = useState<Shipment[]>([])
+  const [orders, setOrders] = useState<Order[]>([])
   const [deals, setDeals] = useState<Deal[]>([])
+  const [accounts, setAccounts] = useState<CapitalAccount[]>([])
   const [events, setEvents] = useState<CapitalEvent[]>([])
   const [settings, setSettings] = useState<Settings>({ companyName: 'BB Distribution', currency: 'USD' })
   const [dbPath, setDbPath] = useState('')
@@ -57,24 +59,33 @@ export default function App(): JSX.Element {
     const [
       dash,
       productList,
-      shipmentList,
+      orderList,
       dealList,
+      accountList,
       eventList,
       settingsResult,
       pathResult
     ] = await Promise.all([
       window.api.getDashboard(),
       window.api.listProducts(),
-      window.api.listShipments(),
+      window.api.listOrders(),
       window.api.listDeals(),
+      window.api.listAccounts(),
       window.api.listCapitalEvents(),
       window.api.getSettings(),
       window.api.getDbPath()
     ])
 
-    const failed = [dash, productList, shipmentList, dealList, eventList, settingsResult, pathResult].find(
-      (result) => !result.ok
-    )
+    const failed = [
+      dash,
+      productList,
+      orderList,
+      dealList,
+      accountList,
+      eventList,
+      settingsResult,
+      pathResult
+    ].find((result) => !result.ok)
     if (failed && !failed.ok) {
       setBootError(failed.error || 'Could not load the terminal books')
       return
@@ -82,8 +93,9 @@ export default function App(): JSX.Element {
 
     setDashboard(dash.data)
     setProducts(productList.data)
-    setShipments(shipmentList.data)
+    setOrders(orderList.data)
     setDeals(dealList.data)
+    setAccounts(accountList.data)
     setEvents(eventList.data)
     setSettings(settingsResult.data)
     setDbPath(pathResult.data)
@@ -92,28 +104,49 @@ export default function App(): JSX.Element {
 
   useEffect(() => {
     void refresh()
+    return window.api.onBooksUpdated(() => {
+      void refresh()
+    })
   }, [refresh])
 
   return (
     <Layout page={page} title={TITLES[page]} companyName={settings.companyName} onNavigate={setPage}>
       {bootError ? <p className="error">{bootError}</p> : null}
-      {page === 'dashboard' ? <Dashboard data={dashboard} currency={settings.currency} /> : null}
+      {page === 'dashboard' ? (
+        <Dashboard
+          data={dashboard}
+          currency={settings.currency}
+          onRefreshTracking={async () => {
+            await window.api.refreshAllOrders()
+            await refresh()
+          }}
+        />
+      ) : null}
       {page === 'inventory' ? (
         <Inventory products={products} currency={settings.currency} onRefresh={refresh} />
       ) : null}
-      {page === 'shipments' ? (
-        <Shipments
-          shipments={shipments}
+      {page === 'orders' ? (
+        <Orders
+          orders={orders}
           products={products}
           deals={deals}
+          accounts={accounts}
           currency={settings.currency}
           onRefresh={refresh}
         />
       ) : null}
       {page === 'capital' ? (
-        <Capital dashboard={dashboard} events={events} currency={settings.currency} onRefresh={refresh} />
+        <Capital
+          dashboard={dashboard}
+          accounts={accounts}
+          events={events}
+          currency={settings.currency}
+          onRefresh={refresh}
+        />
       ) : null}
-      {page === 'deals' ? <Deals deals={deals} currency={settings.currency} onRefresh={refresh} /> : null}
+      {page === 'deals' ? (
+        <Deals deals={deals} accounts={accounts} currency={settings.currency} onRefresh={refresh} />
+      ) : null}
       {page === 'settings' ? <SettingsPage settings={settings} dbPath={dbPath} onRefresh={refresh} /> : null}
     </Layout>
   )

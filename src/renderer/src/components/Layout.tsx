@@ -2,17 +2,17 @@ import { useEffect, useState, type JSX, type ReactNode } from 'react'
 import {
   ArrowLeftRight,
   Boxes,
+  ClipboardList,
   Landmark,
   LayoutDashboard,
-  Settings,
-  Truck
+  Settings
 } from 'lucide-react'
 import type { PageId } from '@shared/types'
 
 const NAV: { id: PageId; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'inventory', label: 'Inventory', icon: Boxes },
-  { id: 'shipments', label: 'Inbound', icon: Truck },
+  { id: 'orders', label: 'Orders', icon: ClipboardList },
   { id: 'capital', label: 'Capital', icon: Landmark },
   { id: 'deals', label: 'Deals', icon: ArrowLeftRight },
   { id: 'settings', label: 'Settings', icon: Settings }

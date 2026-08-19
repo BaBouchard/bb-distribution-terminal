@@ -1,6 +1,6 @@
 # BB Distribution Terminal
 
-Windows operations desk for a distribution business: available capital, working capital in live deals, inbound shipments, and inventory.
+Windows operations desk for a distribution business: capital sources, working deals, orders with live tracking, and inventory.
 
 ## Download
 
@@ -20,11 +20,11 @@ Windows may show SmartScreen on unsigned builds. Choose **More info**, then **Ru
 
 | Page | Purpose |
 | --- | --- |
-| Dashboard | Available capital, working capital, inbound count/value, inventory value, recent activity |
+| Dashboard | Available capital, working capital, open orders, inventory, live shipment map |
 | Inventory | SKUs, on-hand qty, cost, price, low-stock, sales, adjustments |
-| Inbound | Purchase inbound through ordered → in transit → arrived → received into stock |
-| Capital | Deposits, withdrawals, and a full ledger of available vs working cash |
-| Deals | Park cash in a live deal, then close it with the actual return |
+| Orders | Full order records, tracking numbers, confirmation pages, auto status (processing / shipped / delivered / cancelled) |
+| Capital | Cash, gift cards, lines of credit, and other sources you add, edit, or delete |
+| Deals | Park money from a chosen source in a live deal, then close it with the actual return |
 | Settings | Company name, currency, local database path |
 
 Data lives in a SQLite file on the PC. Nothing is sent to a cloud.

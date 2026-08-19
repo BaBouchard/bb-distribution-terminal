@@ -1,4 +1,25 @@
-export type PageId = 'dashboard' | 'inventory' | 'shipments' | 'capital' | 'deals' | 'settings'
+export type PageId = 'dashboard' | 'inventory' | 'orders' | 'capital' | 'deals' | 'settings'
+
+export type CapitalKind = 'cash' | 'gift_card' | 'line_of_credit' | 'credit_card' | 'other'
+
+export interface CapitalAccount {
+  id: number
+  name: string
+  kind: CapitalKind
+  available: number
+  creditLimit: number | null
+  notes: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface CapitalAccountInput {
+  name: string
+  kind: CapitalKind
+  available: number
+  creditLimit: number | null
+  notes: string
+}
 
 export interface Product {
   id: number
@@ -27,9 +48,9 @@ export interface ProductInput {
   notes: string
 }
 
-export interface ShipmentItem {
+export interface OrderItem {
   id: number
-  shipmentId: number
+  orderId: number
   productId: number | null
   sku: string
   productName: string
@@ -37,7 +58,7 @@ export interface ShipmentItem {
   unitCost: number
 }
 
-export interface ShipmentItemInput {
+export interface OrderItemInput {
   sku: string
   productName: string
   quantity: number
@@ -45,31 +66,59 @@ export interface ShipmentItemInput {
   productId?: number | null
 }
 
-export type ShipmentStatus = 'ordered' | 'in_transit' | 'arrived' | 'received' | 'cancelled'
+export type OrderStatus = 'processing' | 'shipped' | 'delivered' | 'received' | 'cancelled'
 
-export interface Shipment {
+export interface Order {
   id: number
   reference: string
   supplier: string
-  status: ShipmentStatus
+  vendorOrderNumber: string
+  status: OrderStatus
+  orderedAt: string | null
   eta: string | null
   freightCost: number
   fundedDealId: number | null
+  fundedAccountId: number | null
+  trackingNumber: string
+  carrier: string
+  confirmationUrl: string
+  lastLocation: string
+  lastLat: number | null
+  lastLng: number | null
+  lastCheckedAt: string | null
   notes: string
   createdAt: string
   receivedAt: string | null
-  items: ShipmentItem[]
+  items: OrderItem[]
   merchandiseValue: number
 }
 
-export interface ShipmentInput {
+export interface OrderInput {
   reference: string
   supplier: string
+  vendorOrderNumber: string
+  orderedAt: string
   eta: string
   freightCost: number
   fundedDealId: number | null
+  fundedAccountId: number | null
+  trackingNumber: string
+  confirmationUrl: string
   notes: string
-  items: ShipmentItemInput[]
+  items: OrderItemInput[]
+}
+
+export interface ShipmentPin {
+  id: number
+  reference: string
+  supplier: string
+  status: OrderStatus
+  trackingNumber: string
+  confirmationUrl: string
+  locationLabel: string
+  lat: number | null
+  lng: number | null
+  lastCheckedAt: string | null
 }
 
 export interface Deal {
@@ -79,6 +128,7 @@ export interface Deal {
   capitalAllocated: number
   expectedReturn: number | null
   actualReturn: number | null
+  fundedAccountId: number | null
   status: 'open' | 'closed'
   notes: string
   openedAt: string
@@ -90,12 +140,14 @@ export interface DealInput {
   counterparty: string
   capitalAllocated: number
   expectedReturn: number | null
+  fundedAccountId: number | null
   notes: string
 }
 
 export interface CapitalEvent {
   id: number
   kind: string
+  accountId: number | null
   availableDelta: number
   workingDelta: number
   note: string
@@ -122,8 +174,8 @@ export interface DashboardData {
   openDeals: number
   lowStockCount: number
   recentActivity: ActivityItem[]
-  inventoryByCategory: { category: string; value: number; units: number }[]
-  inboundByStatus: { status: string; count: number }[]
+  capitalByAccount: { id: number; name: string; kind: string; available: number }[]
+  shipmentPins: ShipmentPin[]
 }
 
 export interface Settings {
@@ -135,4 +187,13 @@ export interface ApiResult<T = void> {
   ok: boolean
   error?: string
   data?: T
+}
+
+export interface TrackingUpdate {
+  status?: OrderStatus
+  carrier?: string
+  locationLabel?: string
+  lat?: number | null
+  lng?: number | null
+  detail?: string
 }

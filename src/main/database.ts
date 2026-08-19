@@ -4,16 +4,21 @@ import path from 'node:path'
 import initSqlJs, { type Database, type SqlValue } from 'sql.js'
 import type {
   ActivityItem,
+  CapitalAccount,
+  CapitalAccountInput,
   CapitalEvent,
+  CapitalKind,
   DashboardData,
   Deal,
   DealInput,
+  Order,
+  OrderInput,
+  OrderStatus,
   Product,
   ProductInput,
   Settings,
-  Shipment,
-  ShipmentInput,
-  ShipmentStatus
+  ShipmentPin,
+  TrackingUpdate
 } from '../shared/types'
 
 let db: Database
@@ -72,12 +77,23 @@ function capitalEvent(
   kind: string,
   availableDelta: number,
   workingDelta: number,
-  note: string
+  note: string,
+  accountId: number | null = null
 ): void {
   run(
-    'INSERT INTO capital_events (kind, available_delta, working_delta, note, created_at) VALUES (?, ?, ?, ?, ?)',
-    [kind, availableDelta, workingDelta, note, nowIso()]
+    'INSERT INTO capital_events (kind, account_id, available_delta, working_delta, note, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+    [kind, accountId, availableDelta, workingDelta, note, nowIso()]
   )
+}
+
+function columnExists(table: string, column: string): boolean {
+  return all<{ name: string }>(`PRAGMA table_info(${table})`).some((row) => row.name === column)
+}
+
+function ensureColumn(table: string, column: string, spec: string): void {
+  if (!columnExists(table, column)) {
+    db.run(`ALTER TABLE ${table} ADD COLUMN ${column} ${spec}`)
+  }
 }
 
 function mapProduct(row: Record<string, SqlValue>): Product {
@@ -97,6 +113,19 @@ function mapProduct(row: Record<string, SqlValue>): Product {
   }
 }
 
+function mapAccount(row: Record<string, SqlValue>): CapitalAccount {
+  return {
+    id: Number(row.id),
+    name: String(row.name),
+    kind: String(row.kind) as CapitalKind,
+    available: Number(row.available),
+    creditLimit: row.credit_limit === null || row.credit_limit === undefined ? null : Number(row.credit_limit),
+    notes: String(row.notes ?? ''),
+    createdAt: String(row.created_at),
+    updatedAt: String(row.updated_at)
+  }
+}
+
 function mapDeal(row: Record<string, SqlValue>): Deal {
   return {
     id: Number(row.id),
@@ -105,6 +134,10 @@ function mapDeal(row: Record<string, SqlValue>): Deal {
     capitalAllocated: Number(row.capital_allocated),
     expectedReturn: row.expected_return === null ? null : Number(row.expected_return),
     actualReturn: row.actual_return === null ? null : Number(row.actual_return),
+    fundedAccountId:
+      row.funded_account_id === null || row.funded_account_id === undefined
+        ? null
+        : Number(row.funded_account_id),
     status: row.status === 'closed' ? 'closed' : 'open',
     notes: String(row.notes ?? ''),
     openedAt: String(row.opened_at),
@@ -112,7 +145,15 @@ function mapDeal(row: Record<string, SqlValue>): Deal {
   }
 }
 
-function shipmentWithItems(id: number): Shipment | undefined {
+function normalizeStatus(value: string): OrderStatus {
+  if (value === 'ordered' || value === 'processing') return 'processing'
+  if (value === 'in_transit' || value === 'shipped') return 'shipped'
+  if (value === 'arrived' || value === 'delivered') return 'delivered'
+  if (value === 'received') return 'received'
+  return 'cancelled'
+}
+
+function orderWithItems(id: number): Order | undefined {
   const row = get<Record<string, SqlValue>>('SELECT * FROM shipments WHERE id = ?', [id])
   if (!row) return undefined
   const items = all<Record<string, SqlValue>>(
@@ -121,7 +162,7 @@ function shipmentWithItems(id: number): Shipment | undefined {
   )
   const mappedItems = items.map((item) => ({
     id: Number(item.id),
-    shipmentId: Number(item.shipment_id),
+    orderId: Number(item.shipment_id),
     productId: item.product_id === null ? null : Number(item.product_id),
     sku: String(item.sku),
     productName: String(item.product_name),
@@ -133,16 +174,48 @@ function shipmentWithItems(id: number): Shipment | undefined {
     id: Number(row.id),
     reference: String(row.reference),
     supplier: String(row.supplier ?? ''),
-    status: String(row.status) as ShipmentStatus,
+    vendorOrderNumber: String(row.vendor_order_number ?? ''),
+    status: normalizeStatus(String(row.status)),
+    orderedAt: row.ordered_at === null || row.ordered_at === undefined ? null : String(row.ordered_at),
     eta: row.eta === null ? null : String(row.eta),
     freightCost: Number(row.freight_cost),
     fundedDealId: row.funded_deal_id === null ? null : Number(row.funded_deal_id),
+    fundedAccountId:
+      row.funded_account_id === null || row.funded_account_id === undefined
+        ? null
+        : Number(row.funded_account_id),
+    trackingNumber: String(row.tracking_number ?? ''),
+    carrier: String(row.carrier ?? ''),
+    confirmationUrl: String(row.confirmation_url ?? ''),
+    lastLocation: String(row.last_location ?? ''),
+    lastLat: row.last_lat === null || row.last_lat === undefined ? null : Number(row.last_lat),
+    lastLng: row.last_lng === null || row.last_lng === undefined ? null : Number(row.last_lng),
+    lastCheckedAt:
+      row.last_checked_at === null || row.last_checked_at === undefined ? null : String(row.last_checked_at),
     notes: String(row.notes ?? ''),
     createdAt: String(row.created_at),
     receivedAt: row.received_at === null ? null : String(row.received_at),
     items: mappedItems,
     merchandiseValue
   }
+}
+
+function changeAccount(id: number, delta: number, kind: string, note: string, workingDelta = 0): void {
+  const account = get<Record<string, SqlValue>>('SELECT * FROM capital_accounts WHERE id = ?', [id])
+  if (!account) throw new Error('Capital source not found')
+  const next = Number(account.available) + delta
+  if (next < 0) throw new Error(`Not enough available in ${account.name}`)
+  run('UPDATE capital_accounts SET available = ?, updated_at = ? WHERE id = ?', [next, nowIso(), id])
+  capitalEvent(kind, delta, workingDelta, note, id)
+}
+
+function defaultCashAccountId(): number | null {
+  const cash = get<{ id: number }>(
+    "SELECT id FROM capital_accounts WHERE kind = 'cash' ORDER BY available DESC LIMIT 1"
+  )
+  if (cash) return Number(cash.id)
+  const any = get<{ id: number }>('SELECT id FROM capital_accounts ORDER BY available DESC LIMIT 1')
+  return any ? Number(any.id) : null
 }
 
 function createSchema(): void {
@@ -172,6 +245,7 @@ function createSchema(): void {
       capital_allocated REAL NOT NULL DEFAULT 0,
       expected_return REAL,
       actual_return REAL,
+      funded_account_id INTEGER,
       status TEXT NOT NULL DEFAULT 'open',
       notes TEXT NOT NULL DEFAULT '',
       opened_at TEXT NOT NULL,
@@ -181,10 +255,20 @@ function createSchema(): void {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       reference TEXT NOT NULL,
       supplier TEXT NOT NULL DEFAULT '',
-      status TEXT NOT NULL DEFAULT 'ordered',
+      vendor_order_number TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'processing',
+      ordered_at TEXT,
       eta TEXT,
       freight_cost REAL NOT NULL DEFAULT 0,
       funded_deal_id INTEGER,
+      funded_account_id INTEGER,
+      tracking_number TEXT NOT NULL DEFAULT '',
+      carrier TEXT NOT NULL DEFAULT '',
+      confirmation_url TEXT NOT NULL DEFAULT '',
+      last_location TEXT NOT NULL DEFAULT '',
+      last_lat REAL,
+      last_lng REAL,
+      last_checked_at TEXT,
       notes TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL,
       received_at TEXT
@@ -199,9 +283,20 @@ function createSchema(): void {
       unit_cost REAL NOT NULL,
       FOREIGN KEY (shipment_id) REFERENCES shipments(id) ON DELETE CASCADE
     );
+    CREATE TABLE IF NOT EXISTS capital_accounts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      available REAL NOT NULL DEFAULT 0,
+      credit_limit REAL,
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS capital_events (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       kind TEXT NOT NULL,
+      account_id INTEGER,
       available_delta REAL NOT NULL,
       working_delta REAL NOT NULL,
       note TEXT NOT NULL DEFAULT '',
@@ -216,6 +311,48 @@ function createSchema(): void {
   `)
 }
 
+function migrate(): void {
+  ensureColumn('deals', 'funded_account_id', 'INTEGER')
+  ensureColumn('shipments', 'vendor_order_number', "TEXT NOT NULL DEFAULT ''")
+  ensureColumn('shipments', 'ordered_at', 'TEXT')
+  ensureColumn('shipments', 'funded_account_id', 'INTEGER')
+  ensureColumn('shipments', 'tracking_number', "TEXT NOT NULL DEFAULT ''")
+  ensureColumn('shipments', 'carrier', "TEXT NOT NULL DEFAULT ''")
+  ensureColumn('shipments', 'confirmation_url', "TEXT NOT NULL DEFAULT ''")
+  ensureColumn('shipments', 'last_location', "TEXT NOT NULL DEFAULT ''")
+  ensureColumn('shipments', 'last_lat', 'REAL')
+  ensureColumn('shipments', 'last_lng', 'REAL')
+  ensureColumn('shipments', 'last_checked_at', 'TEXT')
+  ensureColumn('capital_events', 'account_id', 'INTEGER')
+
+  run("UPDATE shipments SET status = 'processing' WHERE status = 'ordered'")
+  run("UPDATE shipments SET status = 'shipped' WHERE status = 'in_transit'")
+  run("UPDATE shipments SET status = 'delivered' WHERE status = 'arrived'")
+
+  const accountCount = get<{ n: number }>('SELECT COUNT(*) as n FROM capital_accounts')?.n ?? 0
+  if (Number(accountCount) === 0) {
+    const leftover =
+      get<{ n: number }>('SELECT COALESCE(SUM(available_delta), 0) as n FROM capital_events')?.n ?? 0
+    const stamped = nowIso()
+    run(
+      `INSERT INTO capital_accounts (name, kind, available, credit_limit, notes, created_at, updated_at)
+       VALUES (?, 'cash', ?, NULL, ?, ?, ?)`,
+      [
+        'Operating cash',
+        Math.max(0, Number(leftover)),
+        'Migrated from the previous single cash pool.',
+        stamped,
+        stamped
+      ]
+    )
+    const cashId = lastId()
+    run('UPDATE deals SET funded_account_id = ? WHERE funded_account_id IS NULL', [cashId])
+    run('UPDATE shipments SET funded_account_id = ? WHERE funded_account_id IS NULL AND funded_deal_id IS NULL', [
+      cashId
+    ])
+  }
+}
+
 function seed(): void {
   const stamped = nowIso()
   const daysFromNow = (days: number): string => {
@@ -228,8 +365,30 @@ function seed(): void {
   run('INSERT INTO settings (key, value) VALUES (?, ?)', ['currency', 'USD'])
   run('INSERT INTO settings (key, value) VALUES (?, ?)', ['seeded', '1'])
 
-  capitalEvent('opening', 250000, 0, 'Opening cash position')
-  log('capital', 'Opening cash position recorded: $250,000')
+  run(
+    `INSERT INTO capital_accounts (name, kind, available, credit_limit, notes, created_at, updated_at)
+     VALUES (?, 'cash', ?, NULL, ?, ?, ?)`,
+    ['Operating cash', 250000, 'Checking / operating cash.', stamped, stamped]
+  )
+  const cashId = lastId()
+  capitalEvent('opening', 250000, 0, 'Opened operating cash', cashId)
+
+  run(
+    `INSERT INTO capital_accounts (name, kind, available, credit_limit, notes, created_at, updated_at)
+     VALUES (?, 'gift_card', ?, NULL, ?, ?, ?)`,
+    ['Vendor gift cards', 12400, 'Amazon / wholesale gift card residual.', stamped, stamped]
+  )
+  const cardsId = lastId()
+  capitalEvent('opening', 12400, 0, 'Opened vendor gift cards', cardsId)
+
+  run(
+    `INSERT INTO capital_accounts (name, kind, available, credit_limit, notes, created_at, updated_at)
+     VALUES (?, 'line_of_credit', ?, ?, ?, ?, ?)`,
+    ['Chase business LOC', 80000, 150000, 'Remaining available credit on the operating line.', stamped, stamped]
+  )
+  const locId = lastId()
+  capitalEvent('opening', 80000, 0, 'Opened Chase business line of credit', locId)
+  log('capital', 'Capital sources loaded: cash, gift cards, and line of credit')
 
   const products: Array<[string, string, string, number, number, number, string, number]> = [
     ['BEV-2410', 'Sparkling Water 24pk', 'Beverages', 8.5, 14.99, 186, 'Aisle A / Bin 12', 48],
@@ -251,40 +410,56 @@ function seed(): void {
   }
 
   run(
-    `INSERT INTO deals (name, counterparty, capital_allocated, expected_return, actual_return, status, notes, opened_at, closed_at)
-     VALUES (?, ?, ?, ?, NULL, 'open', ?, ?, NULL)`,
+    `INSERT INTO deals (name, counterparty, capital_allocated, expected_return, actual_return, funded_account_id, status, notes, opened_at, closed_at)
+     VALUES (?, ?, ?, ?, NULL, ?, 'open', ?, ?, NULL)`,
     [
       'Northeast beverage fill-in',
       'Hudson Valley Beverages',
       52000,
       63800,
+      cashId,
       'Working capital parked against PO HV-8841. Expected turn 18 days.',
       stamped
     ]
   )
   const dealA = lastId()
-  capitalEvent('deal_open', -52000, 52000, 'Allocated to Northeast beverage fill-in')
+  changeAccount(cashId, -52000, 'deal_open', 'Allocated to Northeast beverage fill-in', 52000)
   log('deal', 'Opened deal: Northeast beverage fill-in ($52,000 working capital)')
 
   run(
-    `INSERT INTO deals (name, counterparty, capital_allocated, expected_return, actual_return, status, notes, opened_at, closed_at)
-     VALUES (?, ?, ?, ?, NULL, 'open', ?, ?, NULL)`,
+    `INSERT INTO deals (name, counterparty, capital_allocated, expected_return, actual_return, funded_account_id, status, notes, opened_at, closed_at)
+     VALUES (?, ?, ?, ?, NULL, ?, 'open', ?, ?, NULL)`,
     [
       'Club-store snack drop',
       'Peakline Snacks Co.',
       33500,
       41200,
+      cashId,
       'Seasonal club pack. Inventory lands next week.',
       stamped
     ]
   )
-  capitalEvent('deal_open', -33500, 33500, 'Allocated to Club-store snack drop')
+  changeAccount(cashId, -33500, 'deal_open', 'Allocated to Club-store snack drop', 33500)
   log('deal', 'Opened deal: Club-store snack drop ($33,500 working capital)')
 
   run(
-    `INSERT INTO shipments (reference, supplier, status, eta, freight_cost, funded_deal_id, notes, created_at, received_at)
-     VALUES (?, ?, 'in_transit', ?, 1840, ?, 'On the water / truck 4412.', ?, NULL)`,
-    ['INB-1042', 'Hudson Valley Beverages', daysFromNow(3), dealA, stamped]
+    `INSERT INTO shipments (reference, supplier, vendor_order_number, status, ordered_at, eta, freight_cost, funded_deal_id, funded_account_id, tracking_number, carrier, confirmation_url, last_location, last_lat, last_lng, notes, created_at, received_at)
+     VALUES (?, ?, ?, 'shipped', ?, ?, 1840, ?, NULL, ?, 'ups', ?, ?, ?, ?, ?, ?, NULL)`,
+    [
+      'INB-1042',
+      'Hudson Valley Beverages',
+      'HV-8841',
+      daysFromNow(-4),
+      daysFromNow(3),
+      dealA,
+      '1ZBBDIST0123456784',
+      'https://example.com/orders/HV-8841/confirmation',
+      'Harrisburg, PA',
+      40.2732,
+      -76.8867,
+      'Beverage fill-in on the road.',
+      stamped
+    ]
   )
   const shipA = lastId()
   run(
@@ -295,24 +470,48 @@ function seed(): void {
     `INSERT INTO shipment_items (shipment_id, product_id, sku, product_name, quantity, unit_cost) VALUES (?, 2, 'BEV-1204', 'Cold Brew Concentrate 12ct', 96, 17.9)`,
     [shipA]
   )
-  log('shipment', 'Inbound INB-1042 in transit from Hudson Valley Beverages')
+  log('order', 'Order INB-1042 shipped from Hudson Valley Beverages')
 
   run(
-    `INSERT INTO shipments (reference, supplier, status, eta, freight_cost, funded_deal_id, notes, created_at, received_at)
-     VALUES (?, ?, 'ordered', ?, 960, NULL, 'Paid from available cash on receipt.', ?, NULL)`,
-    ['INB-1048', 'Northline Frozen Foods', daysFromNow(9), stamped]
+    `INSERT INTO shipments (reference, supplier, vendor_order_number, status, ordered_at, eta, freight_cost, funded_deal_id, funded_account_id, tracking_number, carrier, confirmation_url, last_location, last_lat, last_lng, notes, created_at, received_at)
+     VALUES (?, ?, ?, 'processing', ?, ?, 960, NULL, ?, '', '', ?, '', NULL, NULL, ?, ?, NULL)`,
+    [
+      'INB-1048',
+      'Northline Frozen Foods',
+      'NF-22019',
+      daysFromNow(-1),
+      daysFromNow(9),
+      cashId,
+      'https://example.com/orders/NF-22019/confirmation',
+      'Paid from operating cash on receipt.',
+      stamped
+    ]
   )
   const shipB = lastId()
   run(
     `INSERT INTO shipment_items (shipment_id, product_id, sku, product_name, quantity, unit_cost) VALUES (?, 7, 'FRZ-1519', 'Frozen Dumpling Case', 80, 21.75)`,
     [shipB]
   )
-  log('shipment', 'Inbound INB-1048 ordered from Northline Frozen Foods')
+  log('order', 'Order INB-1048 processing at Northline Frozen Foods')
 
   run(
-    `INSERT INTO shipments (reference, supplier, status, eta, freight_cost, funded_deal_id, notes, created_at, received_at)
-     VALUES (?, ?, 'arrived', ?, 640, NULL, 'At dock. Awaiting count.', ?, NULL)`,
-    ['INB-1039', 'Cedar Household Supply', daysFromNow(0), stamped]
+    `INSERT INTO shipments (reference, supplier, vendor_order_number, status, ordered_at, eta, freight_cost, funded_deal_id, funded_account_id, tracking_number, carrier, confirmation_url, last_location, last_lat, last_lng, notes, created_at, received_at)
+     VALUES (?, ?, ?, 'delivered', ?, ?, 640, NULL, ?, ?, 'usps', ?, ?, ?, ?, ?, ?, NULL)`,
+    [
+      'INB-1039',
+      'Cedar Household Supply',
+      'CHS-7731',
+      daysFromNow(-8),
+      daysFromNow(0),
+      locId,
+      '9400111899562537865493',
+      'https://example.com/orders/CHS-7731/confirmation',
+      'Newark, NJ',
+      40.7357,
+      -74.1724,
+      'At the door. Ready to receive into inventory.',
+      stamped
+    ]
   )
   const shipC = lastId()
   run(
@@ -323,7 +522,7 @@ function seed(): void {
     `INSERT INTO shipment_items (shipment_id, product_id, sku, product_name, quantity, unit_cost) VALUES (?, 6, 'HPC-2208', 'Paper Towel Bundle 6ct', 48, 13.4)`,
     [shipC]
   )
-  log('shipment', 'Inbound INB-1039 arrived from Cedar Household Supply')
+  log('order', 'Order INB-1039 delivered from Cedar Household Supply')
 }
 
 export async function initDatabase(): Promise<void> {
@@ -335,6 +534,8 @@ export async function initDatabase(): Promise<void> {
     const file = fs.readFileSync(dbPath)
     db = new SQL.Database(file)
     createSchema()
+    migrate()
+    persist()
   } else {
     db = new SQL.Database()
     createSchema()
@@ -359,12 +560,10 @@ export function saveSettings(settings: Settings): void {
 }
 
 export function getDashboard(): DashboardData {
-  const capital = get<{ available: number; working: number }>(
-    `SELECT
-      COALESCE(SUM(available_delta), 0) as available,
-      COALESCE(SUM(working_delta), 0) as working
-     FROM capital_events`
-  ) || { available: 0, working: 0 }
+  const available =
+    get<{ n: number }>('SELECT COALESCE(SUM(available), 0) as n FROM capital_accounts')?.n ?? 0
+  const working =
+    get<{ n: number }>("SELECT COALESCE(SUM(capital_allocated), 0) as n FROM deals WHERE status = 'open'")?.n ?? 0
 
   const inventory = get<{ units: number; value: number; skus: number; low: number }>(
     `SELECT
@@ -380,34 +579,46 @@ export function getDashboard(): DashboardData {
       COUNT(DISTINCT s.id) as count,
       COALESCE(SUM(i.quantity), 0) as units,
       COALESCE(SUM(i.quantity * i.unit_cost), 0) + COALESCE((
-        SELECT SUM(freight_cost) FROM shipments WHERE status IN ('ordered','in_transit','arrived')
+        SELECT SUM(freight_cost) FROM shipments WHERE status IN ('processing','shipped','delivered')
       ), 0) as value
      FROM shipments s
      LEFT JOIN shipment_items i ON i.shipment_id = s.id
-     WHERE s.status IN ('ordered','in_transit','arrived')`
+     WHERE s.status IN ('processing','shipped','delivered')`
   ) || { count: 0, units: 0, value: 0 }
 
   const openDeals = get<{ n: number }>('SELECT COUNT(*) as n FROM deals WHERE status = ?', ['open'])?.n ?? 0
 
-  const inventoryByCategory = all<{ category: string; value: number; units: number }>(
-    `SELECT category, SUM(quantity * unit_cost) as value, SUM(quantity) as units
-     FROM products GROUP BY category ORDER BY value DESC`
+  const capitalByAccount = all<{ id: number; name: string; kind: string; available: number }>(
+    'SELECT id, name, kind, available FROM capital_accounts ORDER BY available DESC'
   )
 
-  const inboundByStatus = all<{ status: string; count: number }>(
-    `SELECT status, COUNT(*) as count FROM shipments
-     WHERE status IN ('ordered','in_transit','arrived')
-     GROUP BY status`
-  )
+  const shipmentPins: ShipmentPin[] = all<Record<string, SqlValue>>(
+    `SELECT id, reference, supplier, status, tracking_number, confirmation_url, last_location, last_lat, last_lng, last_checked_at
+     FROM shipments
+     WHERE status IN ('processing','shipped','delivered')
+     ORDER BY id DESC`
+  ).map((row) => ({
+    id: Number(row.id),
+    reference: String(row.reference),
+    supplier: String(row.supplier ?? ''),
+    status: normalizeStatus(String(row.status)),
+    trackingNumber: String(row.tracking_number ?? ''),
+    confirmationUrl: String(row.confirmation_url ?? ''),
+    locationLabel: String(row.last_location ?? ''),
+    lat: row.last_lat === null || row.last_lat === undefined ? null : Number(row.last_lat),
+    lng: row.last_lng === null || row.last_lng === undefined ? null : Number(row.last_lng),
+    lastCheckedAt:
+      row.last_checked_at === null || row.last_checked_at === undefined ? null : String(row.last_checked_at)
+  }))
 
   const recentActivity = all<ActivityItem>(
     'SELECT id, kind, message, created_at as createdAt FROM activity ORDER BY id DESC LIMIT 8'
   )
 
   return {
-    availableCapital: Number(capital.available),
-    workingCapital: Number(capital.working),
-    totalCapital: Number(capital.available) + Number(capital.working),
+    availableCapital: Number(available),
+    workingCapital: Number(working),
+    totalCapital: Number(available) + Number(working),
     inventoryUnits: Number(inventory.units),
     inventoryValue: Number(inventory.value),
     inventorySkus: Number(inventory.skus),
@@ -417,8 +628,8 @@ export function getDashboard(): DashboardData {
     openDeals: Number(openDeals),
     lowStockCount: Number(inventory.low),
     recentActivity,
-    inventoryByCategory,
-    inboundByStatus
+    capitalByAccount,
+    shipmentPins
   }
 }
 
@@ -464,7 +675,7 @@ export function upsertProduct(input: ProductInput, id?: number): void {
         stamped
       ]
     )
-    log('inventory', `Added product ${input.sku} — ${input.name}`)
+    log('inventory', `Added product ${input.sku} - ${input.name}`)
   }
   persist()
 }
@@ -492,30 +703,118 @@ export function recordSale(id: number, quantity: number, unitPrice: number): voi
   if (quantity <= 0) throw new Error('Quantity must be greater than zero')
   if (Number(product.quantity) < quantity) throw new Error('Not enough on-hand inventory')
   const proceeds = quantity * unitPrice
+  const accountId = defaultCashAccountId()
   run('UPDATE products SET quantity = quantity - ?, updated_at = ? WHERE id = ?', [quantity, nowIso(), id])
-  capitalEvent('sale', proceeds, 0, `Sale of ${quantity} × ${product.sku}`)
-  log('sale', `Sold ${quantity} × ${product.sku} for $${proceeds.toFixed(2)}`)
+  if (accountId) {
+    changeAccount(accountId, proceeds, 'sale', `Sale of ${quantity} x ${product.sku}`)
+  } else {
+    capitalEvent('sale', proceeds, 0, `Sale of ${quantity} x ${product.sku}`)
+  }
+  log('sale', `Sold ${quantity} x ${product.sku} for $${proceeds.toFixed(2)}`)
   persist()
 }
 
-export function listShipments(): Shipment[] {
-  const ids = all<{ id: number }>('SELECT id FROM shipments ORDER BY id DESC')
-  return ids.map((row) => shipmentWithItems(row.id)!).filter(Boolean)
+export function listAccounts(): CapitalAccount[] {
+  return all<Record<string, SqlValue>>('SELECT * FROM capital_accounts ORDER BY name').map(mapAccount)
 }
 
-export function createShipment(input: ShipmentInput): void {
+export function upsertAccount(input: CapitalAccountInput, id?: number): void {
+  if (!input.name.trim()) throw new Error('Name is required')
+  const stamped = nowIso()
+  if (id) {
+    const current = get<Record<string, SqlValue>>('SELECT * FROM capital_accounts WHERE id = ?', [id])
+    if (!current) throw new Error('Capital source not found')
+    const delta = input.available - Number(current.available)
+    run(
+      `UPDATE capital_accounts SET name=?, kind=?, available=?, credit_limit=?, notes=?, updated_at=? WHERE id=?`,
+      [
+        input.name.trim(),
+        input.kind,
+        input.available,
+        input.creditLimit,
+        input.notes.trim(),
+        stamped,
+        id
+      ]
+    )
+    if (delta !== 0) {
+      capitalEvent('adjustment', delta, 0, `Adjusted ${input.name.trim()} balance`, id)
+    }
+    log('capital', `Updated capital source ${input.name.trim()}`)
+  } else {
+    run(
+      `INSERT INTO capital_accounts (name, kind, available, credit_limit, notes, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [input.name.trim(), input.kind, input.available, input.creditLimit, input.notes.trim(), stamped, stamped]
+    )
+    const newId = lastId()
+    if (input.available !== 0) {
+      capitalEvent('opening', input.available, 0, `Opened ${input.name.trim()}`, newId)
+    }
+    log('capital', `Added capital source ${input.name.trim()}`)
+  }
+  persist()
+}
+
+export function deleteAccount(id: number): void {
+  const account = get<Record<string, SqlValue>>('SELECT * FROM capital_accounts WHERE id = ?', [id])
+  if (!account) throw new Error('Capital source not found')
+  const openDeals =
+    get<{ n: number }>('SELECT COUNT(*) as n FROM deals WHERE status = ? AND funded_account_id = ?', [
+      'open',
+      id
+    ])?.n ?? 0
+  if (Number(openDeals) > 0) throw new Error('This source still funds an open deal')
+  const remaining = Number(account.available)
+  if (remaining !== 0) {
+    capitalEvent('write_off', -remaining, 0, `Removed source ${account.name}`, id)
+  }
+  run('DELETE FROM capital_accounts WHERE id = ?', [id])
+  log('capital', `Removed capital source ${account.name}`)
+  persist()
+}
+
+export function adjustAccount(id: number, delta: number, note: string): void {
+  if (delta === 0) throw new Error('Enter an amount')
+  changeAccount(id, delta, delta > 0 ? 'deposit' : 'withdrawal', note.trim() || (delta > 0 ? 'Deposit' : 'Withdrawal'))
+  log('capital', `${delta > 0 ? 'Deposited' : 'Withdrew'} $${Math.abs(delta).toLocaleString()}`)
+  persist()
+}
+
+export function listOrders(): Order[] {
+  const ids = all<{ id: number }>('SELECT id FROM shipments ORDER BY id DESC')
+  return ids.map((row) => orderWithItems(row.id)!).filter(Boolean)
+}
+
+export function listTrackableOrders(): Order[] {
+  return listOrders().filter(
+    (order) =>
+      order.status !== 'received' &&
+      order.status !== 'cancelled' &&
+      (order.trackingNumber.trim() !== '' || order.confirmationUrl.trim() !== '')
+  )
+}
+
+export function createOrder(input: OrderInput): void {
   if (!input.reference.trim()) throw new Error('Reference is required')
   if (!input.items.length) throw new Error('Add at least one line item')
   const stamped = nowIso()
+  const carrier = input.trackingNumber.trim() ? detectCarrier(input.trackingNumber) : ''
   run(
-    `INSERT INTO shipments (reference, supplier, status, eta, freight_cost, funded_deal_id, notes, created_at, received_at)
-     VALUES (?, ?, 'ordered', ?, ?, ?, ?, ?, NULL)`,
+    `INSERT INTO shipments (reference, supplier, vendor_order_number, status, ordered_at, eta, freight_cost, funded_deal_id, funded_account_id, tracking_number, carrier, confirmation_url, last_location, last_lat, last_lng, notes, created_at, received_at)
+     VALUES (?, ?, ?, 'processing', ?, ?, ?, ?, ?, ?, ?, ?, '', NULL, NULL, ?, ?, NULL)`,
     [
       input.reference.trim(),
       input.supplier.trim(),
+      input.vendorOrderNumber.trim(),
+      input.orderedAt || stamped.slice(0, 10),
       input.eta || null,
       input.freightCost || 0,
       input.fundedDealId,
+      input.fundedAccountId,
+      input.trackingNumber.trim(),
+      carrier,
+      input.confirmationUrl.trim(),
       input.notes.trim(),
       stamped
     ]
@@ -528,61 +827,128 @@ export function createShipment(input: ShipmentInput): void {
       [id, item.productId ?? null, item.sku.trim(), item.productName.trim(), item.quantity, item.unitCost]
     )
   }
-  log('shipment', `Created inbound ${input.reference.trim()} from ${input.supplier.trim() || 'supplier'}`)
+  log('order', `Created order ${input.reference.trim()} from ${input.supplier.trim() || 'supplier'}`)
   persist()
 }
 
-export function updateShipmentStatus(id: number, status: ShipmentStatus): void {
-  const shipment = shipmentWithItems(id)
-  if (!shipment) throw new Error('Shipment not found')
-  if (shipment.status === 'received' || shipment.status === 'cancelled') {
-    throw new Error('This shipment can no longer change status')
+function detectCarrier(tracking: string): string {
+  const value = tracking.replace(/[\s-]/g, '').toUpperCase()
+  if (/^1Z[0-9A-Z]{16}$/.test(value)) return 'ups'
+  if (/^(TBA|TBM|TBC|TBP)[0-9A-Z]+$/.test(value)) return 'amazon'
+  if (/^JD\d{18}$/.test(value)) return 'dhl'
+  if (/^9\d{15,21}$/.test(value)) return 'usps'
+  if (/^96\d{20}$/.test(value) || /^\d{12,15}$/.test(value)) return 'fedex'
+  return value ? 'unknown' : ''
+}
+
+export function updateOrder(id: number, input: OrderInput): void {
+  const order = orderWithItems(id)
+  if (!order) throw new Error('Order not found')
+  const carrier = input.trackingNumber.trim() ? detectCarrier(input.trackingNumber) : ''
+  run(
+    `UPDATE shipments SET reference=?, supplier=?, vendor_order_number=?, ordered_at=?, eta=?, freight_cost=?, funded_deal_id=?, funded_account_id=?, tracking_number=?, carrier=?, confirmation_url=?, notes=? WHERE id=?`,
+    [
+      input.reference.trim(),
+      input.supplier.trim(),
+      input.vendorOrderNumber.trim(),
+      input.orderedAt || null,
+      input.eta || null,
+      input.freightCost || 0,
+      input.fundedDealId,
+      input.fundedAccountId,
+      input.trackingNumber.trim(),
+      carrier,
+      input.confirmationUrl.trim(),
+      input.notes.trim(),
+      id
+    ]
+  )
+  run('DELETE FROM shipment_items WHERE shipment_id = ?', [id])
+  for (const item of input.items) {
+    run(
+      `INSERT INTO shipment_items (shipment_id, product_id, sku, product_name, quantity, unit_cost)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [id, item.productId ?? null, item.sku.trim(), item.productName.trim(), item.quantity, item.unitCost]
+    )
   }
+  log('order', `Updated order ${input.reference.trim()}`)
+  persist()
+}
+
+export function updateOrderStatus(id: number, status: OrderStatus): void {
+  const order = orderWithItems(id)
+  if (!order) throw new Error('Order not found')
+  if (order.status === 'received') throw new Error('Received orders are closed')
   if (status === 'received') {
-    receiveShipment(id)
+    receiveOrder(id)
     return
   }
   run('UPDATE shipments SET status = ? WHERE id = ?', [status, id])
-  log('shipment', `Inbound ${shipment.reference} marked ${status.replace('_', ' ')}`)
+  log('order', `Order ${order.reference} marked ${status}`)
   persist()
 }
 
-export function receiveShipment(id: number): void {
-  const shipment = shipmentWithItems(id)
-  if (!shipment) throw new Error('Shipment not found')
-  if (shipment.status === 'received') throw new Error('Already received')
-  if (shipment.status === 'cancelled') throw new Error('Cancelled shipments cannot be received')
+export function receiveOrder(id: number): void {
+  const order = orderWithItems(id)
+  if (!order) throw new Error('Order not found')
+  if (order.status === 'received') throw new Error('Already received')
+  if (order.status === 'cancelled') throw new Error('Cancelled orders cannot be received')
 
   const stamped = nowIso()
-  for (const item of shipment.items) {
+  for (const item of order.items) {
     const existing = get<Record<string, SqlValue>>('SELECT * FROM products WHERE sku = ?', [item.sku])
     if (existing) {
       const oldQty = Number(existing.quantity)
       const oldCost = Number(existing.unit_cost)
       const newQty = oldQty + item.quantity
       const blended = newQty === 0 ? item.unitCost : (oldQty * oldCost + item.quantity * item.unitCost) / newQty
-      run(
-        'UPDATE products SET quantity = ?, unit_cost = ?, updated_at = ? WHERE id = ?',
-        [newQty, blended, stamped, Number(existing.id)]
-      )
+      run('UPDATE products SET quantity = ?, unit_cost = ?, updated_at = ? WHERE id = ?', [
+        newQty,
+        blended,
+        stamped,
+        Number(existing.id)
+      ])
     } else {
       run(
         `INSERT INTO products (sku, name, category, unit_cost, unit_price, quantity, location, reorder_point, notes, created_at, updated_at)
-         VALUES (?, ?, 'Uncategorized', ?, 0, ?, '', 0, 'Created from inbound receipt', ?, ?)`,
+         VALUES (?, ?, 'Uncategorized', ?, 0, ?, '', 0, 'Created from order receipt', ?, ?)`,
         [item.sku, item.productName, item.unitCost, item.quantity, stamped, stamped]
       )
     }
   }
 
-  const landed = shipment.merchandiseValue + shipment.freightCost
-  if (!shipment.fundedDealId && landed > 0) {
-    capitalEvent('purchase', -landed, 0, `Received ${shipment.reference} — inventory purchase`)
-  } else if (shipment.fundedDealId) {
-    log('capital', `Inbound ${shipment.reference} received against deal #${shipment.fundedDealId} (no cash draw)`)
+  const landed = order.merchandiseValue + order.freightCost
+  if (!order.fundedDealId && landed > 0) {
+    const accountId = order.fundedAccountId || defaultCashAccountId()
+    if (accountId) {
+      changeAccount(accountId, -landed, 'purchase', `Received ${order.reference} - inventory purchase`)
+    } else {
+      capitalEvent('purchase', -landed, 0, `Received ${order.reference} - inventory purchase`)
+    }
+  } else if (order.fundedDealId) {
+    log('capital', `Order ${order.reference} received against deal #${order.fundedDealId} (no cash draw)`)
   }
 
   run("UPDATE shipments SET status = 'received', received_at = ? WHERE id = ?", [stamped, id])
-  log('shipment', `Received inbound ${shipment.reference} into inventory`)
+  log('order', `Received order ${order.reference} into inventory`)
+  persist()
+}
+
+export function applyTrackingUpdate(id: number, update: TrackingUpdate): void {
+  const order = orderWithItems(id)
+  if (!order) return
+  const nextStatus = update.status || order.status
+  const location = update.locationLabel ?? order.lastLocation
+  const lat = update.lat === undefined ? order.lastLat : update.lat
+  const lng = update.lng === undefined ? order.lastLng : update.lng
+  const carrier = update.carrier || order.carrier
+  run(
+    `UPDATE shipments SET status=?, carrier=?, last_location=?, last_lat=?, last_lng=?, last_checked_at=? WHERE id=?`,
+    [nextStatus, carrier, location, lat, lng, nowIso(), id]
+  )
+  if (nextStatus !== order.status) {
+    log('order', `Order ${order.reference} auto-updated to ${nextStatus}${location ? ` (${location})` : ''}`)
+  }
   persist()
 }
 
@@ -593,39 +959,48 @@ export function listDeals(): Deal[] {
 export function openDeal(input: DealInput): void {
   if (!input.name.trim()) throw new Error('Deal name is required')
   if (input.capitalAllocated <= 0) throw new Error('Allocation must be greater than zero')
-  const available =
-    get<{ n: number }>('SELECT COALESCE(SUM(available_delta), 0) as n FROM capital_events')?.n ?? 0
-  if (input.capitalAllocated > Number(available)) {
-    throw new Error('Not enough available capital to fund this deal')
-  }
+  const accountId = input.fundedAccountId || defaultCashAccountId()
+  if (!accountId) throw new Error('Add a capital source first')
   const stamped = nowIso()
   run(
-    `INSERT INTO deals (name, counterparty, capital_allocated, expected_return, actual_return, status, notes, opened_at, closed_at)
-     VALUES (?, ?, ?, ?, NULL, 'open', ?, ?, NULL)`,
+    `INSERT INTO deals (name, counterparty, capital_allocated, expected_return, actual_return, funded_account_id, status, notes, opened_at, closed_at)
+     VALUES (?, ?, ?, ?, NULL, ?, 'open', ?, ?, NULL)`,
     [
       input.name.trim(),
       input.counterparty.trim(),
       input.capitalAllocated,
       input.expectedReturn,
+      accountId,
       input.notes.trim(),
       stamped
     ]
   )
-  capitalEvent('deal_open', -input.capitalAllocated, input.capitalAllocated, `Opened deal ${input.name.trim()}`)
+  changeAccount(
+    accountId,
+    -input.capitalAllocated,
+    'deal_open',
+    `Opened deal ${input.name.trim()}`,
+    input.capitalAllocated
+  )
   log('deal', `Opened deal: ${input.name.trim()} ($${input.capitalAllocated.toLocaleString()} working capital)`)
   persist()
 }
 
-export function closeDeal(id: number, actualReturn: number): void {
+export function closeDeal(id: number, actualReturn: number, returnAccountId?: number | null): void {
   const deal = get<Record<string, SqlValue>>('SELECT * FROM deals WHERE id = ?', [id])
   if (!deal) throw new Error('Deal not found')
   if (String(deal.status) === 'closed') throw new Error('Deal already closed')
   const allocated = Number(deal.capital_allocated)
-  run(
-    "UPDATE deals SET status = 'closed', actual_return = ?, closed_at = ? WHERE id = ?",
-    [actualReturn, nowIso(), id]
-  )
-  capitalEvent('deal_close', actualReturn, -allocated, `Closed deal ${deal.name}`)
+  const accountId =
+    returnAccountId ||
+    (deal.funded_account_id === null ? defaultCashAccountId() : Number(deal.funded_account_id))
+  if (!accountId) throw new Error('Add a capital source first')
+  run("UPDATE deals SET status = 'closed', actual_return = ?, closed_at = ? WHERE id = ?", [
+    actualReturn,
+    nowIso(),
+    id
+  ])
+  changeAccount(accountId, actualReturn, 'deal_close', `Closed deal ${deal.name}`, -allocated)
   const pnl = actualReturn - allocated
   log(
     'deal',
@@ -636,32 +1011,16 @@ export function closeDeal(id: number, actualReturn: number): void {
 
 export function listCapitalEvents(): CapitalEvent[] {
   return all<Record<string, SqlValue>>(
-    'SELECT id, kind, available_delta as availableDelta, working_delta as workingDelta, note, created_at as createdAt FROM capital_events ORDER BY id DESC'
+    'SELECT id, kind, account_id as accountId, available_delta as availableDelta, working_delta as workingDelta, note, created_at as createdAt FROM capital_events ORDER BY id DESC'
   ).map((row) => ({
     id: Number(row.id),
     kind: String(row.kind),
+    accountId: row.accountId === null || row.accountId === undefined ? null : Number(row.accountId),
     availableDelta: Number(row.availableDelta),
     workingDelta: Number(row.workingDelta),
     note: String(row.note),
     createdAt: String(row.createdAt)
   }))
-}
-
-export function deposit(amount: number, note: string): void {
-  if (amount <= 0) throw new Error('Amount must be greater than zero')
-  capitalEvent('deposit', amount, 0, note.trim() || 'Cash deposit')
-  log('capital', `Deposited $${amount.toLocaleString()}`)
-  persist()
-}
-
-export function withdraw(amount: number, note: string): void {
-  if (amount <= 0) throw new Error('Amount must be greater than zero')
-  const available =
-    get<{ n: number }>('SELECT COALESCE(SUM(available_delta), 0) as n FROM capital_events')?.n ?? 0
-  if (amount > Number(available)) throw new Error('Not enough available capital')
-  capitalEvent('withdrawal', -amount, 0, note.trim() || 'Cash withdrawal')
-  log('capital', `Withdrew $${amount.toLocaleString()}`)
-  persist()
 }
 
 export function getDbPath(): string {

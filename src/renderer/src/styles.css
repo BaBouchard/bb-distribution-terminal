@@ -516,12 +516,78 @@ textarea {
   gap: 8px;
 }
 
+.map-grid {
+  grid-template-columns: 1.7fr 1fr;
+}
+
+.map-panel {
+  min-height: 460px;
+}
+
+.map-card {
+  position: relative;
+}
+
+.map-canvas {
+  height: 400px;
+  border: 1px solid var(--line-strong);
+  background: #0b0f14;
+}
+
+.map-waiting {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.map-popup {
+  color: #1a1406;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.map-popup .status {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 10px;
+  margin: 4px 0;
+}
+
+.account-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+
+.account-amt {
+  font-family: var(--mono);
+  font-size: 24px;
+  color: var(--gold-soft);
+  margin-top: 4px;
+}
+
+.account-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.leaflet-container {
+  font-family: var(--font);
+  background: #0b0f14;
+}
+
 @media (max-width: 1200px) {
   .metrics {
     grid-template-columns: 1fr 1fr;
   }
   .grid-2,
-  .split {
+  .split,
+  .map-grid,
+  .account-grid {
     grid-template-columns: 1fr;
   }
 }

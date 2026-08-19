@@ -1,17 +1,28 @@
 import type { JSX } from 'react'
 import { money, number, whenTime } from '../lib/format'
+import { ShipmentMap } from '../components/ShipmentMap'
 import type { DashboardData } from '@shared/types'
 
-export function Dashboard({ data, currency }: { data: DashboardData; currency: string }): JSX.Element {
-  const maxCategory = Math.max(1, ...data.inventoryByCategory.map((row) => row.value))
-
+export function Dashboard({
+  data,
+  currency,
+  onRefreshTracking
+}: {
+  data: DashboardData
+  currency: string
+  onRefreshTracking: () => Promise<void>
+}): JSX.Element {
   return (
     <>
       <div className="metrics">
         <article className="card metric">
           <div className="label">Available capital</div>
           <div className="value">{money(data.availableCapital, currency)}</div>
-          <div className="hint">Cash free to deploy</div>
+          <div className="hint">
+            {data.capitalByAccount.length
+              ? data.capitalByAccount.map((row) => row.name).join(' + ')
+              : 'Add sources on the Capital page'}
+          </div>
         </article>
         <article className="card metric">
           <div className="label">Working capital</div>
@@ -19,10 +30,10 @@ export function Dashboard({ data, currency }: { data: DashboardData; currency: s
           <div className="hint">Tied up in {data.openDeals} open deal{data.openDeals === 1 ? '' : 's'}</div>
         </article>
         <article className="card metric">
-          <div className="label">Inbound shipments</div>
+          <div className="label">Open orders</div>
           <div className="value">{number(data.inboundCount)}</div>
           <div className="hint">
-            {number(data.inboundUnits)} units · {money(data.inboundValue, currency)} in transit
+            {number(data.inboundUnits)} units · {money(data.inboundValue, currency)} inbound
           </div>
         </article>
         <article className="card metric">
@@ -35,23 +46,15 @@ export function Dashboard({ data, currency }: { data: DashboardData; currency: s
         </article>
       </div>
 
-      <div className="grid-2">
-        <article className="card">
+      <div className="grid-2 map-grid">
+        <article className="card map-panel">
           <div className="section-title">
-            <h3>Inventory by category</h3>
-            <span className="badge">At cost</span>
+            <h3>Live shipment map</h3>
+            <button className="btn small ghost" onClick={() => void onRefreshTracking()}>
+              Refresh tracking
+            </button>
           </div>
-          <div className="bars">
-            {data.inventoryByCategory.map((row) => (
-              <div className="bar-row" key={row.category}>
-                <span>{row.category || 'Uncategorized'}</span>
-                <div className="bar-track">
-                  <div className="bar-fill" style={{ width: `${(row.value / maxCategory) * 100}%` }} />
-                </div>
-                <span className="num">{money(row.value, currency)}</span>
-              </div>
-            ))}
-          </div>
+          <ShipmentMap pins={data.shipmentPins} />
         </article>
         <article className="card">
           <div className="section-title">
