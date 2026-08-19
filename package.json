@@ -1,0 +1,33 @@
+{
+  "name": "bb-distribution-terminal",
+  "version": "1.0.0",
+  "description": "Master operations terminal for BB Distribution — capital, inventory, inbound shipments, and deals.",
+  "main": "./out/main/index.js",
+  "author": "BB Distribution",
+  "homepage": "https://github.com/BaBouchard/bb-distribution-terminal",
+  "license": "MIT",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "preview": "electron-vite preview",
+    "build:win": "electron-vite build && electron-builder --win --x64",
+    "build:unpack": "electron-vite build && electron-builder --dir"
+  },
+  "dependencies": {
+    "lucide-react": "^0.525.0",
+    "sql.js": "^1.13.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.16.5",
+    "@types/react": "^19.1.8",
+    "@types/react-dom": "^19.1.6",
+    "@vitejs/plugin-react": "^4.7.0",
+    "electron": "^37.2.4",
+    "electron-builder": "^26.0.12",
+    "electron-vite": "^4.0.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "typescript": "^5.8.3",
+    "vite": "^7.0.6"
+  }
+}

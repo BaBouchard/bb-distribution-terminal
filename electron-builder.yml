@@ -1,0 +1,44 @@
+appId: com.bbdistribution.terminal
+productName: BB Distribution Terminal
+copyright: Copyright © 2026 BB Distribution
+directories:
+  buildResources: build
+  output: dist
+files:
+  - out/**
+  - package.json
+extraResources:
+  - from: node_modules/sql.js/dist/sql-wasm.wasm
+    to: sql-wasm.wasm
+asar: true
+win:
+  icon: build/icon.png
+  target:
+    - nsis
+    - portable
+  artifactName: BB-Distribution-Terminal-${os}-${version}-${arch}.${ext}
+  executableName: BB Distribution Terminal
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  allowElevation: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: BB Distribution Terminal
+  installerIcon: build/icon.png
+  uninstallerIcon: build/icon.png
+  license: LICENSE
+  runAfterFinish: true
+  deleteAppDataOnUninstall: false
+  include: build/installer.nsh
+  artifactName: BB-Distribution-Terminal-Setup-${version}.${ext}
+  displayLanguageSelector: false
+  installerLanguages:
+    - English
+portable:
+  artifactName: BB-Distribution-Terminal-Portable-${version}.${ext}
+publish:
+  provider: github
+  owner: BaBouchard
+  repo: bb-distribution-terminal
