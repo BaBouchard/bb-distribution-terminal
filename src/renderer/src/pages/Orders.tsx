@@ -1,7 +1,16 @@
 import { useMemo, useState, type JSX } from 'react'
 import { Modal } from '../components/Modal'
 import { money, number, when } from '../lib/format'
-import type { CapitalAccount, Deal, Order, OrderItemInput, OrderStatus, Product } from '@shared/types'
+import { carrierLabel, detectCarrier } from '@shared/carrier'
+import type {
+  CapitalAccount,
+  Deal,
+  Order,
+  OrderItemInput,
+  OrderStatus,
+  Product,
+  ScrapedOrderDraft
+} from '@shared/types'
 
 function badge(status: string): string {
   if (status === 'received' || status === 'delivered') return 'ok'
@@ -71,6 +80,29 @@ function fromOrder(order: Order) {
   }
 }
 
+function fromScraped(draft: ScrapedOrderDraft) {
+  return {
+    reference: draft.reference,
+    supplier: draft.supplier,
+    vendorOrderNumber: draft.vendorOrderNumber,
+    orderedAt: draft.orderedAt || new Date().toISOString().slice(0, 10),
+    eta: draft.eta,
+    freightCost: String(draft.freightCost),
+    fundedDealId: '',
+    fundedAccountId: '',
+    trackingNumber: draft.trackingNumber,
+    confirmationUrl: draft.confirmationUrl,
+    notes: draft.notes,
+    items: draft.items.map((item) => ({
+      sku: item.sku,
+      productName: item.productName,
+      quantity: item.quantity,
+      unitCost: item.unitCost,
+      productId: null as number | null
+    }))
+  }
+}
+
 export function Orders({
   orders,
   products,
@@ -91,6 +123,12 @@ export function Orders({
   const [editingId, setEditingId] = useState<number | null>(null)
   const [form, setForm] = useState(emptyForm())
   const [detail, setDetail] = useState<Order | null>(null)
+  const [showForm, setShowForm] = useState(false)
+  const [showImport, setShowImport] = useState(false)
+  const [importUrl, setImportUrl] = useState('')
+  const [discountPercent, setDiscountPercent] = useState('0')
+  const [importing, setImporting] = useState(false)
+  const [importPreview, setImportPreview] = useState<ScrapedOrderDraft | null>(null)
 
   const rows = useMemo(() => {
     return orders.filter((order) =>
@@ -127,10 +165,9 @@ export function Orders({
     setEditingId(null)
     setForm(emptyForm())
     setShowForm(false)
+    setImportPreview(null)
     await onRefresh()
   }
-
-  const [showForm, setShowForm] = useState(false)
 
   async function setStatus(order: Order, status: OrderStatus): Promise<void> {
     setError('')
@@ -149,6 +186,27 @@ export function Orders({
     await onRefresh()
   }
 
+  async function runImportScrape(): Promise<void> {
+    setError('')
+    setImporting(true)
+    setImportPreview(null)
+    const result = await window.api.scrapeOrderConfirmation(importUrl.trim(), Number(discountPercent) || 0)
+    setImporting(false)
+    if (!result.ok || !result.data) {
+      setError(result.error || 'Could not scrape confirmation page')
+      return
+    }
+    setImportPreview(result.data)
+  }
+
+  function openScrapedInForm(): void {
+    if (!importPreview) return
+    setEditingId(null)
+    setForm(fromScraped(importPreview))
+    setShowImport(false)
+    setShowForm(true)
+  }
+
   function fillFromProduct(index: number, sku: string): void {
     const product = products.find((item) => item.sku === sku)
     setForm((current) => {
@@ -165,6 +223,12 @@ export function Orders({
   }
 
   const openDeals = deals.filter((deal) => deal.status === 'open')
+  const detectedCarrier = useMemo(() => {
+    const id = detectCarrier(form.trackingNumber)
+    return form.trackingNumber.trim() ? carrierLabel(id) : ''
+  }, [form.trackingNumber])
+
+  const discountRate = Number(discountPercent) || 0
 
   return (
     <>
@@ -179,6 +243,18 @@ export function Orders({
           Refresh all tracking
         </button>
         <button
+          className="btn ghost"
+          onClick={() => {
+            setError('')
+            setImportUrl('')
+            setDiscountPercent('0')
+            setImportPreview(null)
+            setShowImport(true)
+          }}
+        >
+          Import from confirmation
+        </button>
+        <button
           className="btn primary"
           onClick={() => {
             setEditingId(null)
@@ -186,7 +262,7 @@ export function Orders({
             setShowForm(true)
           }}
         >
-          New order
+          Add order manually
         </button>
       </div>
       {error ? <p className="error">{error}</p> : null}
@@ -212,7 +288,10 @@ export function Orders({
                 <td>
                   <span className={`badge ${badge(order.status)}`}>{order.status}</span>
                 </td>
-                <td className="num">{order.trackingNumber || '—'}</td>
+                <td className="num">
+                  {order.trackingNumber || '—'}
+                  {order.carrier ? <div className="muted">{carrierLabel(order.carrier)}</div> : null}
+                </td>
                 <td>{order.lastLocation || '—'}</td>
                 <td>{when(order.eta)}</td>
                 <td className="num">{money(order.merchandiseValue + order.freightCost, currency)}</td>
@@ -247,6 +326,142 @@ export function Orders({
         </table>
         {rows.length === 0 ? <div className="empty">No orders in this view.</div> : null}
       </div>
+
+      {showImport ? (
+        <Modal title="Import from confirmation" wide onClose={() => !importing && setShowImport(false)}>
+          <p className="hint" style={{ marginTop: 0 }}>
+            Paste the retailer order confirmation URL. If you paid with discounted gift cards, enter that discount rate
+            so spend is recorded at what you actually paid (e.g. page shows $100, 10% GC discount → $90 spend).
+          </p>
+          <div className="form-grid">
+            <label className="full">
+              Confirmation page URL
+              <input
+                placeholder="https://"
+                value={importUrl}
+                onChange={(event) => setImportUrl(event.target.value)}
+                disabled={importing}
+              />
+            </label>
+            <label>
+              Gift card discount %
+              <input
+                type="number"
+                min={0}
+                max={100}
+                step={0.1}
+                value={discountPercent}
+                onChange={(event) => setDiscountPercent(event.target.value)}
+                disabled={importing}
+              />
+              <span className="hint">0 = face value. 10 = you paid 90¢ on the dollar.</span>
+            </label>
+            <label>
+              Effective rate
+              <div className="num">{(100 - discountRate).toFixed(1)}%</div>
+            </label>
+          </div>
+
+          {importPreview ? (
+            <div className="import-preview">
+              <div className="section-title" style={{ marginTop: 18 }}>
+                <h3>Preview</h3>
+              </div>
+              <div className="form-grid">
+                <label>
+                  Supplier
+                  <div>{importPreview.supplier || '—'}</div>
+                </label>
+                <label>
+                  Order #
+                  <div className="num">{importPreview.vendorOrderNumber || '—'}</div>
+                </label>
+                <label>
+                  Tracking
+                  <div className="num">{importPreview.trackingNumber || '—'}</div>
+                </label>
+                <label>
+                  Discount applied
+                  <div>{importPreview.discountPercent}%</div>
+                </label>
+                <label>
+                  Page merchandise
+                  <div className="num">{money(importPreview.listMerchandiseTotal, currency)}</div>
+                </label>
+                <label>
+                  Your merchandise spend
+                  <div className="num">{money(importPreview.merchandiseTotal, currency)}</div>
+                </label>
+                <label>
+                  Page freight
+                  <div className="num">{money(importPreview.listFreightCost, currency)}</div>
+                </label>
+                <label>
+                  Your freight spend
+                  <div className="num">{money(importPreview.freightCost, currency)}</div>
+                </label>
+                <label>
+                  Page total
+                  <div className="num">{money(importPreview.listGrandTotal, currency)}</div>
+                </label>
+                <label>
+                  Your total spend
+                  <div className="num">{money(importPreview.grandTotal, currency)}</div>
+                </label>
+              </div>
+              <div className="table-wrap" style={{ marginTop: 12 }}>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>SKU</th>
+                      <th>Item</th>
+                      <th>Qty</th>
+                      <th>Page cost</th>
+                      <th>Your cost</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {importPreview.items.map((item, index) => (
+                      <tr key={`${item.sku}-${index}`}>
+                        <td className="num">{item.sku}</td>
+                        <td>{item.productName}</td>
+                        <td className="num">{number(item.quantity)}</td>
+                        <td className="num">{money(item.listUnitCost, currency)}</td>
+                        <td className="num">{money(item.unitCost, currency)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {importPreview.warnings.length ? (
+                <ul className="import-warnings">
+                  {importPreview.warnings.map((warning) => (
+                    <li key={warning}>{warning}</li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          ) : null}
+
+          <div className="modal-actions">
+            <button className="btn ghost" disabled={importing} onClick={() => setShowImport(false)}>
+              Cancel
+            </button>
+            <button
+              className="btn ghost"
+              disabled={importing || !importUrl.trim()}
+              onClick={() => void runImportScrape()}
+            >
+              {importing ? 'Scraping…' : importPreview ? 'Scrape again' : 'Scrape page'}
+            </button>
+            {importPreview ? (
+              <button className="btn primary" disabled={importing} onClick={openScrapedInForm}>
+                Review & save
+              </button>
+            ) : null}
+          </div>
+        </Modal>
+      ) : null}
 
       {showForm ? (
         <Modal title={editingId ? 'Edit order' : 'New order'} wide onClose={() => setShowForm(false)}>
@@ -292,6 +507,7 @@ export function Orders({
                 value={form.trackingNumber}
                 onChange={(event) => setForm({ ...form, trackingNumber: event.target.value })}
               />
+              {detectedCarrier ? <div className="hint">Detected carrier: {detectedCarrier}</div> : null}
             </label>
             <label className="full">
               Order confirmation page
@@ -429,10 +645,12 @@ export function Orders({
             <label>
               Tracking
               <div className="num">{detail.trackingNumber || '—'}</div>
+              {detail.carrier ? <div className="hint">{carrierLabel(detail.carrier)}</div> : null}
             </label>
             <label>
               Last location
               <div>{detail.lastLocation || 'Not scanned yet'}</div>
+              {detail.lastCheckedAt ? <div className="hint">Checked {when(detail.lastCheckedAt)}</div> : null}
             </label>
             <label className="full">
               Confirmation page

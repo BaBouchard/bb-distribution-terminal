@@ -1,47 +1,43 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type {
-  CapitalAccountInput,
-  DealInput,
-  OrderInput,
-  OrderStatus,
-  ProductInput,
-  Settings
-} from '../shared/types'
+import type { TerminalApi } from '../shared/terminal-api'
+import type { ApiResult } from '../shared/types'
 
-const api = {
-  getDashboard: () => ipcRenderer.invoke('dashboard:get'),
-  getSettings: () => ipcRenderer.invoke('settings:get'),
-  saveSettings: (settings: Settings) => ipcRenderer.invoke('settings:save', settings),
-  listProducts: () => ipcRenderer.invoke('products:list'),
-  upsertProduct: (input: ProductInput, id?: number) => ipcRenderer.invoke('products:upsert', input, id),
-  deleteProduct: (id: number) => ipcRenderer.invoke('products:delete', id),
-  adjustStock: (id: number, delta: number, note: string) =>
-    ipcRenderer.invoke('products:adjust', id, delta, note),
-  recordSale: (id: number, quantity: number, unitPrice: number) =>
-    ipcRenderer.invoke('products:sell', id, quantity, unitPrice),
-  listOrders: () => ipcRenderer.invoke('orders:list'),
-  createOrder: (input: OrderInput) => ipcRenderer.invoke('orders:create', input),
-  updateOrder: (id: number, input: OrderInput) => ipcRenderer.invoke('orders:update', id, input),
-  updateOrderStatus: (id: number, status: OrderStatus) => ipcRenderer.invoke('orders:status', id, status),
-  receiveOrder: (id: number) => ipcRenderer.invoke('orders:receive', id),
-  refreshOrder: (id: number) => ipcRenderer.invoke('orders:refresh', id),
-  refreshAllOrders: () => ipcRenderer.invoke('orders:refreshAll'),
-  openOrderUrl: (url: string) => ipcRenderer.invoke('orders:openUrl', url),
-  trackingUrl: (tracking: string, carrier: string) =>
-    ipcRenderer.invoke('orders:trackingUrl', tracking, carrier),
-  listDeals: () => ipcRenderer.invoke('deals:list'),
-  openDeal: (input: DealInput) => ipcRenderer.invoke('deals:open', input),
-  closeDeal: (id: number, actualReturn: number, accountId?: number | null) =>
-    ipcRenderer.invoke('deals:close', id, actualReturn, accountId),
-  listAccounts: () => ipcRenderer.invoke('accounts:list'),
-  upsertAccount: (input: CapitalAccountInput, id?: number) =>
-    ipcRenderer.invoke('accounts:upsert', input, id),
-  deleteAccount: (id: number) => ipcRenderer.invoke('accounts:delete', id),
-  adjustAccount: (id: number, delta: number, note: string) =>
-    ipcRenderer.invoke('accounts:adjust', id, delta, note),
-  listCapitalEvents: () => ipcRenderer.invoke('capital:list'),
-  getDbPath: () => ipcRenderer.invoke('app:dbPath'),
-  onBooksUpdated: (callback: () => void) => {
+function rpc<T = void>(method: string, args: unknown[] = []): Promise<ApiResult<T>> {
+  return ipcRenderer.invoke('rpc', method, args)
+}
+
+const api: TerminalApi = {
+  getDashboard: () => rpc('dashboard:get'),
+  getSettings: () => rpc('settings:get'),
+  saveSettings: (settings) => rpc('settings:save', [settings]),
+  listProducts: () => rpc('products:list'),
+  upsertProduct: (input, id) => rpc('products:upsert', [input, id]),
+  deleteProduct: (id) => rpc('products:delete', [id]),
+  adjustStock: (id, delta, note) => rpc('products:adjust', [id, delta, note]),
+  recordSale: (id, quantity, unitPrice) => rpc('products:sell', [id, quantity, unitPrice]),
+  listOrders: () => rpc('orders:list'),
+  createOrder: (input) => rpc('orders:create', [input]),
+  updateOrder: (id, input) => rpc('orders:update', [id, input]),
+  updateOrderStatus: (id, status) => rpc('orders:status', [id, status]),
+  receiveOrder: (id) => rpc('orders:receive', [id]),
+  refreshOrder: (id) => rpc('orders:refresh', [id]),
+  refreshAllOrders: () => rpc('orders:refreshAll'),
+  scrapeOrderConfirmation: (url, discountPercent) =>
+    rpc('orders:scrapeConfirmation', [url, discountPercent]),
+  getOrderTrackingDetail: (id) => rpc('orders:trackingDetail', [id]),
+  openOrderUrl: (url) => rpc('orders:openUrl', [url]),
+  trackingUrl: (tracking, carrier) => rpc('orders:trackingUrl', [tracking, carrier]),
+  detectCarrier: (tracking) => rpc('orders:detectCarrier', [tracking]),
+  listDeals: () => rpc('deals:list'),
+  openDeal: (input) => rpc('deals:open', [input]),
+  closeDeal: (id, actualReturn, accountId) => rpc('deals:close', [id, actualReturn, accountId]),
+  listAccounts: () => rpc('accounts:list'),
+  upsertAccount: (input, id) => rpc('accounts:upsert', [input, id]),
+  deleteAccount: (id) => rpc('accounts:delete', [id]),
+  adjustAccount: (id, delta, note) => rpc('accounts:adjust', [id, delta, note]),
+  listCapitalEvents: () => rpc('capital:list'),
+  getDbPath: () => rpc('app:dbPath'),
+  onBooksUpdated: (callback) => {
     const listener = (): void => callback()
     ipcRenderer.on('books:updated', listener)
     return () => ipcRenderer.removeListener('books:updated', listener)
@@ -50,4 +46,4 @@ const api = {
 
 contextBridge.exposeInMainWorld('api', api)
 
-export type TerminalApi = typeof api
+export type { TerminalApi }

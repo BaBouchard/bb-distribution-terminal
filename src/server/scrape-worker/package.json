@@ -1,0 +1,5 @@
+{
+  "name": "bb-hidden-scrape-worker",
+  "private": true,
+  "main": "main.cjs"
+}

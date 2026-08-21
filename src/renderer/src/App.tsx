@@ -51,7 +51,12 @@ export default function App(): JSX.Element {
   const [deals, setDeals] = useState<Deal[]>([])
   const [accounts, setAccounts] = useState<CapitalAccount[]>([])
   const [events, setEvents] = useState<CapitalEvent[]>([])
-  const [settings, setSettings] = useState<Settings>({ companyName: 'BB Distribution', currency: 'USD' })
+  const [settings, setSettings] = useState<Settings>({
+    companyName: 'BB Distribution',
+    currency: 'USD',
+    trackingApiKey: '',
+    darkMode: false
+  })
   const [dbPath, setDbPath] = useState('')
   const [bootError, setBootError] = useState('')
 
@@ -109,6 +114,12 @@ export default function App(): JSX.Element {
     })
   }, [refresh])
 
+  useEffect(() => {
+    const root = document.documentElement
+    root.dataset.theme = settings.darkMode ? 'dark' : 'light'
+    root.style.colorScheme = settings.darkMode ? 'dark' : 'light'
+  }, [settings.darkMode])
+
   return (
     <Layout page={page} title={TITLES[page]} companyName={settings.companyName} onNavigate={setPage}>
       {bootError ? <p className="error">{bootError}</p> : null}
@@ -116,6 +127,7 @@ export default function App(): JSX.Element {
         <Dashboard
           data={dashboard}
           currency={settings.currency}
+          darkMode={settings.darkMode}
           onRefreshTracking={async () => {
             await window.api.refreshAllOrders()
             await refresh()

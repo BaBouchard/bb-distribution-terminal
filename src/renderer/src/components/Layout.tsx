@@ -68,7 +68,10 @@ export function Layout({
       <section className="main">
         <header className="topbar">
           <h2>{title}</h2>
-          <div className="clock">{clock.toLocaleString()}</div>
+          <div className="topbar-right">
+            {import.meta.env.VITE_WEB ? <span className="dev-pill">Web dev</span> : null}
+            <div className="clock">{clock.toLocaleString()}</div>
+          </div>
         </header>
         <div className="content">{children}</div>
       </section>

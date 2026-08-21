@@ -108,17 +108,86 @@ export interface OrderInput {
   items: OrderItemInput[]
 }
 
+export interface ScrapedOrderItem {
+  sku: string
+  productName: string
+  quantity: number
+  listUnitCost: number
+  unitCost: number
+}
+
+export interface ScrapedOrderDraft {
+  reference: string
+  supplier: string
+  vendorOrderNumber: string
+  orderedAt: string
+  eta: string
+  freightCost: number
+  listFreightCost: number
+  trackingNumber: string
+  confirmationUrl: string
+  notes: string
+  discountPercent: number
+  listMerchandiseTotal: number
+  merchandiseTotal: number
+  listGrandTotal: number
+  grandTotal: number
+  items: ScrapedOrderItem[]
+  warnings: string[]
+}
+
 export interface ShipmentPin {
   id: number
   reference: string
   supplier: string
   status: OrderStatus
   trackingNumber: string
+  carrier: string
   confirmationUrl: string
   locationLabel: string
   lat: number | null
   lng: number | null
   lastCheckedAt: string | null
+}
+
+export interface TrackingHistoryEvent {
+  time: string
+  location: string
+  description: string
+  provider?: string
+}
+
+export interface ShipmentTrackingDetail {
+  trackingNumber: string
+  carrier: string
+  serviceType: string
+  status: string
+  subStatus: string
+  locationLabel: string
+  estimatedDelivery: string
+  shipperLocation: string
+  recipientLocation: string
+  daysInTransit: number | null
+  trackingUrl: string
+  events: TrackingHistoryEvent[]
+  milestones: { stage: string; time: string | null }[]
+  providers: { name: string; phone: string; website: string; serviceType: string; lastSync: string }[]
+  message: string
+}
+
+export interface OrderTrackingDetail {
+  orderId: number
+  reference: string
+  supplier: string
+  vendorOrderNumber: string
+  status: OrderStatus
+  orderedAt: string | null
+  eta: string | null
+  freightCost: number
+  confirmationUrl: string
+  lastLocation: string
+  lastCheckedAt: string | null
+  tracking: ShipmentTrackingDetail | null
 }
 
 export interface Deal {
@@ -181,6 +250,8 @@ export interface DashboardData {
 export interface Settings {
   companyName: string
   currency: string
+  trackingApiKey: string
+  darkMode: boolean
 }
 
 export interface ApiResult<T = void> {

@@ -6,10 +6,12 @@ import type { DashboardData } from '@shared/types'
 export function Dashboard({
   data,
   currency,
+  darkMode = false,
   onRefreshTracking
 }: {
   data: DashboardData
   currency: string
+  darkMode?: boolean
   onRefreshTracking: () => Promise<void>
 }): JSX.Element {
   return (
@@ -54,7 +56,7 @@ export function Dashboard({
               Refresh tracking
             </button>
           </div>
-          <ShipmentMap pins={data.shipmentPins} />
+          <ShipmentMap pins={data.shipmentPins} darkMode={darkMode} />
         </article>
         <article className="card">
           <div className="section-title">

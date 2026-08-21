@@ -1,4 +1,4 @@
-import type { TerminalApi } from './index'
+import type { TerminalApi } from '../shared/terminal-api'
 
 declare global {
   interface Window {

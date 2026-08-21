@@ -1,4 +1,3 @@
-import { app } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
 import initSqlJs, { type Database, type SqlValue } from 'sql.js'
@@ -20,9 +19,18 @@ import type {
   ShipmentPin,
   TrackingUpdate
 } from '../shared/types'
+import { detectCarrier } from '../shared/carrier'
 
 let db: Database
 let dbPath: string
+let userDataDir = ''
+
+export function configureDatabase(config: { userDataDir: string; wasmPath?: string }): void {
+  userDataDir = config.userDataDir
+  if (config.wasmPath) wasmOverride = config.wasmPath
+}
+
+let wasmOverride: string | undefined
 
 type Params = SqlValue[]
 
@@ -61,10 +69,9 @@ function persist(): void {
 
 function wasmFile(): string {
   const candidates = [
-    app.isPackaged ? path.join(process.resourcesPath, 'sql-wasm.wasm') : '',
-    path.join(app.getAppPath(), 'node_modules/sql.js/dist/sql-wasm.wasm'),
+    wasmOverride,
     path.join(process.cwd(), 'node_modules/sql.js/dist/sql-wasm.wasm')
-  ].filter(Boolean)
+  ].filter(Boolean) as string[]
   const found = candidates.find((file) => fs.existsSync(file))
   return found || candidates[candidates.length - 1]
 }
@@ -526,10 +533,12 @@ function seed(): void {
 }
 
 export async function initDatabase(): Promise<void> {
+  if (!userDataDir) throw new Error('configureDatabase() must be called before initDatabase()')
+  fs.mkdirSync(userDataDir, { recursive: true })
   const SQL = await initSqlJs({
     locateFile: () => wasmFile()
   })
-  dbPath = path.join(app.getPath('userData'), 'bb-terminal.sqlite')
+  dbPath = path.join(userDataDir, 'bb-terminal.sqlite')
   if (fs.existsSync(dbPath)) {
     const file = fs.readFileSync(dbPath)
     db = new SQL.Database(file)
@@ -549,13 +558,23 @@ export function getSettings(): Settings {
   const map = Object.fromEntries(rows.map((row) => [row.key, row.value]))
   return {
     companyName: map.companyName || 'BB Distribution',
-    currency: map.currency || 'USD'
+    currency: map.currency || 'USD',
+    trackingApiKey: map.trackingApiKey || '',
+    darkMode: map.darkMode === '1' || map.darkMode === 'true'
   }
 }
 
 export function saveSettings(settings: Settings): void {
   run('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', ['companyName', settings.companyName])
   run('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', ['currency', settings.currency])
+  run('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', [
+    'trackingApiKey',
+    settings.trackingApiKey.trim()
+  ])
+  run('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', [
+    'darkMode',
+    settings.darkMode ? '1' : '0'
+  ])
   persist()
 }
 
@@ -593,7 +612,7 @@ export function getDashboard(): DashboardData {
   )
 
   const shipmentPins: ShipmentPin[] = all<Record<string, SqlValue>>(
-    `SELECT id, reference, supplier, status, tracking_number, confirmation_url, last_location, last_lat, last_lng, last_checked_at
+    `SELECT id, reference, supplier, status, tracking_number, carrier, confirmation_url, last_location, last_lat, last_lng, last_checked_at
      FROM shipments
      WHERE status IN ('processing','shipped','delivered')
      ORDER BY id DESC`
@@ -603,6 +622,7 @@ export function getDashboard(): DashboardData {
     supplier: String(row.supplier ?? ''),
     status: normalizeStatus(String(row.status)),
     trackingNumber: String(row.tracking_number ?? ''),
+    carrier: String(row.carrier ?? ''),
     confirmationUrl: String(row.confirmation_url ?? ''),
     locationLabel: String(row.last_location ?? ''),
     lat: row.last_lat === null || row.last_lat === undefined ? null : Number(row.last_lat),
@@ -795,7 +815,7 @@ export function listTrackableOrders(): Order[] {
   )
 }
 
-export function createOrder(input: OrderInput): void {
+export function createOrder(input: OrderInput): number {
   if (!input.reference.trim()) throw new Error('Reference is required')
   if (!input.items.length) throw new Error('Add at least one line item')
   const stamped = nowIso()
@@ -829,19 +849,10 @@ export function createOrder(input: OrderInput): void {
   }
   log('order', `Created order ${input.reference.trim()} from ${input.supplier.trim() || 'supplier'}`)
   persist()
+  return id
 }
 
-function detectCarrier(tracking: string): string {
-  const value = tracking.replace(/[\s-]/g, '').toUpperCase()
-  if (/^1Z[0-9A-Z]{16}$/.test(value)) return 'ups'
-  if (/^(TBA|TBM|TBC|TBP)[0-9A-Z]+$/.test(value)) return 'amazon'
-  if (/^JD\d{18}$/.test(value)) return 'dhl'
-  if (/^9\d{15,21}$/.test(value)) return 'usps'
-  if (/^96\d{20}$/.test(value) || /^\d{12,15}$/.test(value)) return 'fedex'
-  return value ? 'unknown' : ''
-}
-
-export function updateOrder(id: number, input: OrderInput): void {
+export function updateOrder(id: number, input: OrderInput): number {
   const order = orderWithItems(id)
   if (!order) throw new Error('Order not found')
   const carrier = input.trackingNumber.trim() ? detectCarrier(input.trackingNumber) : ''
@@ -873,6 +884,7 @@ export function updateOrder(id: number, input: OrderInput): void {
   }
   log('order', `Updated order ${input.reference.trim()}`)
   persist()
+  return id
 }
 
 export function updateOrderStatus(id: number, status: OrderStatus): void {
@@ -937,17 +949,22 @@ export function receiveOrder(id: number): void {
 export function applyTrackingUpdate(id: number, update: TrackingUpdate): void {
   const order = orderWithItems(id)
   if (!order) return
-  const nextStatus = update.status || order.status
-  const location = update.locationLabel ?? order.lastLocation
-  const lat = update.lat === undefined ? order.lastLat : update.lat
-  const lng = update.lng === undefined ? order.lastLng : update.lng
-  const carrier = update.carrier || order.carrier
+  const nextStatus = update.status ?? order.status
+  const location =
+    update.locationLabel !== undefined && update.locationLabel !== ''
+      ? update.locationLabel
+      : order.lastLocation
+  const lat = update.lat !== undefined && update.lat !== null ? update.lat : order.lastLat
+  const lng = update.lng !== undefined && update.lng !== null ? update.lng : order.lastLng
+  const carrier = update.carrier || order.carrier || detectCarrier(order.trackingNumber)
   run(
     `UPDATE shipments SET status=?, carrier=?, last_location=?, last_lat=?, last_lng=?, last_checked_at=? WHERE id=?`,
     [nextStatus, carrier, location, lat, lng, nowIso(), id]
   )
   if (nextStatus !== order.status) {
     log('order', `Order ${order.reference} auto-updated to ${nextStatus}${location ? ` (${location})` : ''}`)
+  } else if (update.locationLabel && update.locationLabel !== order.lastLocation) {
+    log('order', `Order ${order.reference} location updated — ${update.locationLabel}`)
   }
   persist()
 }

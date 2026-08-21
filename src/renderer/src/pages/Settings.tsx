@@ -1,4 +1,4 @@
-import { useState, type JSX } from 'react'
+import { useEffect, useState, type JSX } from 'react'
 import type { Settings } from '@shared/types'
 
 export function SettingsPage({
@@ -14,9 +14,13 @@ export function SettingsPage({
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState('')
 
-  async function save(): Promise<void> {
+  useEffect(() => {
+    setForm(settings)
+  }, [settings])
+
+  async function save(next: Settings = form): Promise<void> {
     setError('')
-    const result = await window.api.saveSettings(form)
+    const result = await window.api.saveSettings(next)
     if (!result.ok) {
       setError(result.error || 'Could not save settings')
       return
@@ -24,6 +28,15 @@ export function SettingsPage({
     setSaved(true)
     await onRefresh()
     window.setTimeout(() => setSaved(false), 1800)
+  }
+
+  async function toggleDarkMode(): Promise<void> {
+    const next = { ...form, darkMode: !form.darkMode }
+    setForm(next)
+    // Apply instantly while save completes.
+    document.documentElement.dataset.theme = next.darkMode ? 'dark' : 'light'
+    document.documentElement.style.colorScheme = next.darkMode ? 'dark' : 'light'
+    await save(next)
   }
 
   return (
@@ -46,9 +59,33 @@ export function SettingsPage({
               <option value="GBP">GBP</option>
             </select>
           </label>
+          <div className="theme-row">
+            <div>
+              <div className="theme-label">Appearance</div>
+              <div className="hint">Dark mode for the whole terminal, including the map</div>
+            </div>
+            <div className="theme-control">
+              <span className={`theme-side ${!form.darkMode ? 'active' : ''}`}>Light</span>
+              <button
+                type="button"
+                className={`theme-toggle ${form.darkMode ? 'on' : ''}`}
+                role="switch"
+                aria-checked={form.darkMode}
+                aria-label="Toggle dark mode"
+                onClick={() => void toggleDarkMode()}
+              >
+                <span className="theme-toggle-knob" />
+              </button>
+              <span className={`theme-side ${form.darkMode ? 'active' : ''}`}>Dark</span>
+            </div>
+          </div>
+          <p className="hint" style={{ margin: 0 }}>
+            Package tracking uses 17TRACK in the background (same as their website). No API key needed — tracking
+            numbers are checked in batch automatically.
+          </p>
           {error ? <p className="error">{error}</p> : null}
           <div>
-            <button className="btn primary" onClick={save}>
+            <button className="btn primary" onClick={() => void save()}>
               Save settings
             </button>
             {saved ? <span style={{ marginLeft: 12, color: 'var(--ok)' }}>Saved</span> : null}

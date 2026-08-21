@@ -29,10 +29,27 @@ Windows may show SmartScreen on unsigned builds. Choose **More info**, then **Ru
 
 Data lives in a SQLite file on the PC. Nothing is sent to a cloud.
 
-## Develop
+## Develop in the browser (instant reload)
+
+Run the local web mirror — same UI and API as the desktop app, with hot reload:
 
 ```bash
 npm install
+npm run dev:web
+```
+
+Open [http://localhost:5173](http://localhost:5173). The API runs on port `3847` and uses a separate dev database at `.data/web-dev/` so your installed app data stays untouched.
+
+When you are happy with a batch of changes, bump the version and push a tag to publish a new Windows build:
+
+```bash
+git tag v1.2.0
+git push origin v1.2.0
+```
+
+## Develop in Electron
+
+```bash
 npm run dev
 ```
 

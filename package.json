@@ -1,6 +1,6 @@
 {
   "name": "bb-distribution-terminal",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Master operations terminal for BB Distribution: capital sources, orders, inventory, and deals.",
   "main": "./out/main/index.js",
   "author": "BB Distribution",
@@ -8,27 +8,35 @@
   "license": "MIT",
   "scripts": {
     "dev": "electron-vite dev",
+    "dev:web": "concurrently -k -n api,ui -c blue,gold \"tsx watch src/server/dev.ts\" \"vite --config vite.web.config.ts\"",
+    "dev:server": "tsx watch src/server/dev.ts",
+    "dev:ui": "vite --config vite.web.config.ts",
     "build": "electron-vite build",
     "preview": "electron-vite preview",
     "build:win": "electron-vite build && electron-builder --win --x64 --publish never",
     "build:unpack": "electron-vite build && electron-builder --dir"
   },
   "dependencies": {
+    "express": "^5.1.0",
     "leaflet": "^1.9.4",
     "lucide-react": "^0.525.0",
+    "playwright": "^1.62.1",
     "sql.js": "^1.13.0"
   },
   "devDependencies": {
+    "@types/express": "^5.0.3",
     "@types/leaflet": "^1.9.22",
     "@types/node": "^22.16.5",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
     "@vitejs/plugin-react": "^4.7.0",
+    "concurrently": "^9.2.1",
     "electron": "^37.2.4",
     "electron-builder": "^26.0.12",
     "electron-vite": "^4.0.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
+    "tsx": "^4.20.5",
     "typescript": "^5.8.3",
     "vite": "^7.0.6"
   }
