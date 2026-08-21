@@ -320,6 +320,14 @@ button {
   border-color: var(--gold);
 }
 
+.toolbar select {
+  background: var(--input-bg);
+  border: 1px solid var(--line-strong);
+  padding: 9px 12px;
+  font-size: 13px;
+  color: var(--text);
+}
+
 .btn {
   border: 1px solid var(--black);
   background: transparent;
@@ -831,6 +839,36 @@ textarea {
   display: flex;
   gap: 8px;
   margin-top: 14px;
+}
+
+.account-card-link {
+  cursor: pointer;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.account-card-link:hover,
+.account-card-link:focus-visible {
+  border-color: var(--gold);
+  outline: none;
+  box-shadow: 0 0 0 1px var(--gold);
+}
+
+.row-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.gift-status-active {
+  background: var(--ok-bg, color-mix(in srgb, var(--ok) 18%, transparent));
+}
+
+.gift-status-spent {
+  opacity: 0.75;
+}
+
+.gift-status-expired {
+  background: color-mix(in srgb, #8b2e2e 18%, transparent);
 }
 
 .import-preview {

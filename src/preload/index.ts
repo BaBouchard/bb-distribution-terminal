@@ -36,6 +36,9 @@ const api: TerminalApi = {
   deleteAccount: (id) => rpc('accounts:delete', [id]),
   adjustAccount: (id, delta, note) => rpc('accounts:adjust', [id, delta, note]),
   listCapitalEvents: () => rpc('capital:list'),
+  listGiftCards: (accountId) => rpc('giftCards:list', [accountId]),
+  upsertGiftCard: (input, id) => rpc('giftCards:upsert', [input, id]),
+  deleteGiftCard: (id) => rpc('giftCards:delete', [id]),
   getDbPath: () => rpc('app:dbPath'),
   onBooksUpdated: (callback) => {
     const listener = (): void => callback()

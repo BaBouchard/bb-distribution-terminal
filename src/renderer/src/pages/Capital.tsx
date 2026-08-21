@@ -20,13 +20,15 @@ export function Capital({
   accounts,
   events,
   currency,
-  onRefresh
+  onRefresh,
+  onOpenGiftCards
 }: {
   dashboard: DashboardData
   accounts: CapitalAccount[]
   events: CapitalEvent[]
   currency: string
   onRefresh: () => Promise<void>
+  onOpenGiftCards: (accountId: number) => void
 }): JSX.Element {
   const [editing, setEditing] = useState<{
     id?: number
@@ -124,13 +126,35 @@ export function Capital({
 
       <div className="account-grid">
         {accounts.map((account) => (
-          <article className="card account-card" key={account.id}>
+          <article
+            className={`card account-card ${account.kind === 'gift_card' ? 'account-card-link' : ''}`}
+            key={account.id}
+            onClick={
+              account.kind === 'gift_card'
+                ? () => onOpenGiftCards(account.id)
+                : undefined
+            }
+            onKeyDown={
+              account.kind === 'gift_card'
+                ? (event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault()
+                      onOpenGiftCards(account.id)
+                    }
+                  }
+                : undefined
+            }
+            role={account.kind === 'gift_card' ? 'button' : undefined}
+            tabIndex={account.kind === 'gift_card' ? 0 : undefined}
+          >
             <div className="section-title">
               <h3>{account.name}</h3>
               <span className="badge">{kindLabel(account.kind)}</span>
             </div>
             <div className="account-amt">{money(account.available, currency)}</div>
-            {account.creditLimit != null ? (
+            {account.kind === 'gift_card' ? (
+              <div className="hint">Click to open gift card desk</div>
+            ) : account.creditLimit != null ? (
               <div className="hint">Limit {money(account.creditLimit, currency)}</div>
             ) : (
               <div className="hint">{account.notes || 'No notes'}</div>
@@ -141,13 +165,19 @@ export function Capital({
                 style={{ width: `${Math.min(100, (account.available / max) * 100)}%` }}
               />
             </div>
-            <div className="account-actions">
-              <button
-                className="btn small ghost"
-                onClick={() => setAdjust({ id: account.id, name: account.name, delta: '', note: '' })}
-              >
-                Adjust
-              </button>
+            <div className="account-actions" onClick={(event) => event.stopPropagation()}>
+              {account.kind === 'gift_card' ? (
+                <button className="btn small primary" onClick={() => onOpenGiftCards(account.id)}>
+                  Open cards
+                </button>
+              ) : (
+                <button
+                  className="btn small ghost"
+                  onClick={() => setAdjust({ id: account.id, name: account.name, delta: '', note: '' })}
+                >
+                  Adjust
+                </button>
+              )}
               <button
                 className="btn small ghost"
                 onClick={() =>
@@ -228,9 +258,17 @@ export function Capital({
               <input
                 type="number"
                 value={editing.available}
+                disabled={editing.kind === 'gift_card' && Boolean(editing.id)}
                 onChange={(event) => setEditing({ ...editing, available: event.target.value })}
               />
             </label>
+            {editing.kind === 'gift_card' ? (
+              <p className="hint full" style={{ margin: 0 }}>
+                {editing.id
+                  ? 'Available balance is the sum of active gift cards — open the card to manage it.'
+                  : 'Optional opening amount becomes the first card. Manage more cards after you save.'}
+              </p>
+            ) : null}
             <label>
               Credit limit (optional)
               <input

@@ -6,6 +6,8 @@ import type {
   DashboardData,
   Deal,
   DealInput,
+  GiftCard,
+  GiftCardInput,
   Order,
   OrderInput,
   OrderStatus,
@@ -49,6 +51,9 @@ export interface TerminalApi {
   deleteAccount: (id: number) => Promise<ApiResult>
   adjustAccount: (id: number, delta: number, note: string) => Promise<ApiResult>
   listCapitalEvents: () => Promise<ApiResult<CapitalEvent[]>>
+  listGiftCards: (accountId?: number) => Promise<ApiResult<GiftCard[]>>
+  upsertGiftCard: (input: GiftCardInput, id?: number) => Promise<ApiResult>
+  deleteGiftCard: (id: number) => Promise<ApiResult>
   getDbPath: () => Promise<ApiResult<string>>
   onBooksUpdated: (callback: () => void) => () => void
 }

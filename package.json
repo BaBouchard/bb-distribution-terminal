@@ -1,6 +1,6 @@
 {
   "name": "bb-distribution-terminal",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Master operations terminal for BB Distribution: capital sources, orders, inventory, and deals.",
   "main": "./out/main/index.js",
   "author": "BB Distribution",

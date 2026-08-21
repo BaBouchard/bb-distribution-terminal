@@ -54,7 +54,7 @@ export function Layout({
             return (
               <button
                 key={item.id}
-                className={`nav-btn ${page === item.id ? 'active' : ''}`}
+                className={`nav-btn ${page === item.id || (item.id === 'capital' && page === 'gift_cards') ? 'active' : ''}`}
                 onClick={() => onNavigate(item.id)}
               >
                 <Icon size={16} />

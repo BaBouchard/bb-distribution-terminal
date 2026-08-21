@@ -5,6 +5,7 @@ import {
   closeDeal,
   createOrder,
   deleteAccount,
+  deleteGiftCard,
   deleteProduct,
   getDashboard,
   getDbPath,
@@ -12,6 +13,7 @@ import {
   listAccounts,
   listCapitalEvents,
   listDeals,
+  listGiftCards,
   listOrders,
   listProducts,
   openDeal,
@@ -21,6 +23,7 @@ import {
   updateOrder,
   updateOrderStatus,
   upsertAccount,
+  upsertGiftCard,
   upsertProduct
 } from './database'
 import { refreshSingleOrder, trackingPageUrl } from './tracking-node'
@@ -28,6 +31,7 @@ import { detectCarrier } from '../shared/carrier'
 import type {
   CapitalAccountInput,
   DealInput,
+  GiftCardInput,
   Order,
   OrderInput,
   OrderStatus,
@@ -211,6 +215,18 @@ export async function handleRpc(
       })
     case 'capital:list':
       return wrap(() => listCapitalEvents())
+    case 'giftCards:list':
+      return wrap(() => listGiftCards(args[0] as number | undefined))
+    case 'giftCards:upsert':
+      return wrap(() => {
+        upsertGiftCard(args[0] as GiftCardInput, args[1] as number | undefined)
+        touch()
+      })
+    case 'giftCards:delete':
+      return wrap(() => {
+        deleteGiftCard(args[0] as number)
+        touch()
+      })
     case 'app:dbPath':
       return wrap(() => getDbPath())
     default:

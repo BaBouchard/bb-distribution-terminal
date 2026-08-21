@@ -3,6 +3,7 @@ import { Layout } from './components/Layout'
 import { Capital } from './pages/Capital'
 import { Dashboard } from './pages/Dashboard'
 import { Deals } from './pages/Deals'
+import { GiftCards } from './pages/GiftCards'
 import { Inventory } from './pages/Inventory'
 import { Orders } from './pages/Orders'
 import { SettingsPage } from './pages/Settings'
@@ -11,6 +12,7 @@ import type {
   CapitalEvent,
   DashboardData,
   Deal,
+  GiftCard,
   Order,
   PageId,
   Product,
@@ -22,6 +24,7 @@ const TITLES: Record<PageId, string> = {
   inventory: 'Inventory desk',
   orders: 'Orders',
   capital: 'Capital desk',
+  gift_cards: 'Gift card desk',
   deals: 'Working capital deals',
   settings: 'Terminal settings'
 }
@@ -45,12 +48,14 @@ const emptyDashboard: DashboardData = {
 
 export default function App(): JSX.Element {
   const [page, setPage] = useState<PageId>('dashboard')
+  const [giftCardsAccountId, setGiftCardsAccountId] = useState<number | null>(null)
   const [dashboard, setDashboard] = useState<DashboardData>(emptyDashboard)
   const [products, setProducts] = useState<Product[]>([])
   const [orders, setOrders] = useState<Order[]>([])
   const [deals, setDeals] = useState<Deal[]>([])
   const [accounts, setAccounts] = useState<CapitalAccount[]>([])
   const [events, setEvents] = useState<CapitalEvent[]>([])
+  const [giftCards, setGiftCards] = useState<GiftCard[]>([])
   const [settings, setSettings] = useState<Settings>({
     companyName: 'BB Distribution',
     currency: 'USD',
@@ -68,6 +73,7 @@ export default function App(): JSX.Element {
       dealList,
       accountList,
       eventList,
+      giftCardList,
       settingsResult,
       pathResult
     ] = await Promise.all([
@@ -77,6 +83,7 @@ export default function App(): JSX.Element {
       window.api.listDeals(),
       window.api.listAccounts(),
       window.api.listCapitalEvents(),
+      window.api.listGiftCards(),
       window.api.getSettings(),
       window.api.getDbPath()
     ])
@@ -88,6 +95,7 @@ export default function App(): JSX.Element {
       dealList,
       accountList,
       eventList,
+      giftCardList,
       settingsResult,
       pathResult
     ].find((result) => !result.ok)
@@ -102,6 +110,7 @@ export default function App(): JSX.Element {
     setDeals(dealList.data)
     setAccounts(accountList.data)
     setEvents(eventList.data)
+    setGiftCards(giftCardList.data)
     setSettings(settingsResult.data)
     setDbPath(pathResult.data)
     setBootError('')
@@ -119,6 +128,15 @@ export default function App(): JSX.Element {
     root.dataset.theme = settings.darkMode ? 'dark' : 'light'
     root.style.colorScheme = settings.darkMode ? 'dark' : 'light'
   }, [settings.darkMode])
+
+  const giftAccount =
+    accounts.find((account) => account.id === giftCardsAccountId) ||
+    accounts.find((account) => account.kind === 'gift_card') ||
+    null
+
+  const accountGiftCards = giftAccount
+    ? giftCards.filter((card) => card.accountId === giftAccount.id)
+    : []
 
   return (
     <Layout page={page} title={TITLES[page]} companyName={settings.companyName} onNavigate={setPage}>
@@ -154,7 +172,28 @@ export default function App(): JSX.Element {
           events={events}
           currency={settings.currency}
           onRefresh={refresh}
+          onOpenGiftCards={(accountId) => {
+            setGiftCardsAccountId(accountId)
+            setPage('gift_cards')
+          }}
         />
+      ) : null}
+      {page === 'gift_cards' && giftAccount ? (
+        <GiftCards
+          account={giftAccount}
+          cards={accountGiftCards}
+          currency={settings.currency}
+          onBack={() => setPage('capital')}
+          onRefresh={refresh}
+        />
+      ) : null}
+      {page === 'gift_cards' && !giftAccount ? (
+        <div className="card">
+          <p className="hint">No gift card capital source yet. Add one on the Capital desk.</p>
+          <button className="btn primary" onClick={() => setPage('capital')}>
+            Back to Capital
+          </button>
+        </div>
       ) : null}
       {page === 'deals' ? (
         <Deals deals={deals} accounts={accounts} currency={settings.currency} onRefresh={refresh} />

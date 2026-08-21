@@ -1,4 +1,35 @@
-export type PageId = 'dashboard' | 'inventory' | 'orders' | 'capital' | 'deals' | 'settings'
+export type PageId = 'dashboard' | 'inventory' | 'orders' | 'capital' | 'gift_cards' | 'deals' | 'settings'
+
+export type GiftCardStatus = 'active' | 'spent' | 'expired'
+
+export interface GiftCard {
+  id: number
+  accountId: number
+  retailer: string
+  code: string
+  pin: string
+  balance: number
+  faceValue: number | null
+  purchasedAt: string | null
+  expiresAt: string | null
+  status: GiftCardStatus
+  notes: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface GiftCardInput {
+  accountId: number
+  retailer: string
+  code: string
+  pin: string
+  balance: number
+  faceValue: number | null
+  purchasedAt: string | null
+  expiresAt: string | null
+  status: GiftCardStatus
+  notes: string
+}
 
 export type CapitalKind = 'cash' | 'gift_card' | 'line_of_credit' | 'credit_card' | 'other'
 

@@ -10,6 +10,9 @@ import type {
   DashboardData,
   Deal,
   DealInput,
+  GiftCard,
+  GiftCardInput,
+  GiftCardStatus,
   Order,
   OrderInput,
   OrderStatus,
@@ -131,6 +134,74 @@ function mapAccount(row: Record<string, SqlValue>): CapitalAccount {
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at)
   }
+}
+
+function mapGiftCard(row: Record<string, SqlValue>): GiftCard {
+  return {
+    id: Number(row.id),
+    accountId: Number(row.account_id),
+    retailer: String(row.retailer ?? ''),
+    code: String(row.code ?? ''),
+    pin: String(row.pin ?? ''),
+    balance: Number(row.balance),
+    faceValue: row.face_value === null || row.face_value === undefined ? null : Number(row.face_value),
+    purchasedAt: row.purchased_at === null || row.purchased_at === undefined ? null : String(row.purchased_at),
+    expiresAt: row.expires_at === null || row.expires_at === undefined ? null : String(row.expires_at),
+    status: String(row.status ?? 'active') as GiftCardStatus,
+    notes: String(row.notes ?? ''),
+    createdAt: String(row.created_at),
+    updatedAt: String(row.updated_at)
+  }
+}
+
+function giftCardCount(accountId: number): number {
+  return Number(
+    get<{ n: number }>('SELECT COUNT(*) as n FROM gift_cards WHERE account_id = ?', [accountId])?.n ?? 0
+  )
+}
+
+function activeGiftCardTotal(accountId: number): number {
+  return Number(
+    get<{ n: number }>(
+      `SELECT COALESCE(SUM(balance), 0) as n FROM gift_cards
+       WHERE account_id = ? AND status = 'active'`,
+      [accountId]
+    )?.n ?? 0
+  )
+}
+
+function syncGiftCardAccountBalance(accountId: number): void {
+  const account = get<Record<string, SqlValue>>('SELECT * FROM capital_accounts WHERE id = ?', [accountId])
+  if (!account) throw new Error('Capital source not found')
+  if (String(account.kind) !== 'gift_card') return
+  const next = activeGiftCardTotal(accountId)
+  const current = Number(account.available)
+  const delta = next - current
+  if (delta === 0) {
+    run('UPDATE capital_accounts SET updated_at = ? WHERE id = ?', [nowIso(), accountId])
+    return
+  }
+  run('UPDATE capital_accounts SET available = ?, updated_at = ? WHERE id = ?', [next, nowIso(), accountId])
+  capitalEvent('gift_card_sync', delta, 0, 'Synced gift card balances', accountId)
+}
+
+function requireGiftCardAccount(accountId: number): CapitalAccount {
+  const account = get<Record<string, SqlValue>>('SELECT * FROM capital_accounts WHERE id = ?', [accountId])
+  if (!account) throw new Error('Capital source not found')
+  const mapped = mapAccount(account)
+  if (mapped.kind !== 'gift_card') throw new Error('Pick a gift card capital source')
+  return mapped
+}
+
+function normalizeGiftCardStatus(status: GiftCardStatus, balance: number, expiresAt: string | null): GiftCardStatus {
+  if (status === 'spent') return 'spent'
+  if (balance <= 0) return 'spent'
+  if (expiresAt) {
+    const end = new Date(`${expiresAt}T23:59:59`)
+    if (!Number.isNaN(end.getTime()) && end.getTime() < Date.now()) return 'expired'
+  }
+  if (status === 'expired') return 'expired'
+  return 'active'
 }
 
 function mapDeal(row: Record<string, SqlValue>): Deal {
@@ -315,6 +386,22 @@ function createSchema(): void {
       message TEXT NOT NULL,
       created_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS gift_cards (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      account_id INTEGER NOT NULL,
+      retailer TEXT NOT NULL DEFAULT '',
+      code TEXT NOT NULL DEFAULT '',
+      pin TEXT NOT NULL DEFAULT '',
+      balance REAL NOT NULL DEFAULT 0,
+      face_value REAL,
+      purchased_at TEXT,
+      expires_at TEXT,
+      status TEXT NOT NULL DEFAULT 'active',
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      FOREIGN KEY (account_id) REFERENCES capital_accounts(id) ON DELETE CASCADE
+    );
   `)
 }
 
@@ -331,6 +418,25 @@ function migrate(): void {
   ensureColumn('shipments', 'last_lng', 'REAL')
   ensureColumn('shipments', 'last_checked_at', 'TEXT')
   ensureColumn('capital_events', 'account_id', 'INTEGER')
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS gift_cards (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      account_id INTEGER NOT NULL,
+      retailer TEXT NOT NULL DEFAULT '',
+      code TEXT NOT NULL DEFAULT '',
+      pin TEXT NOT NULL DEFAULT '',
+      balance REAL NOT NULL DEFAULT 0,
+      face_value REAL,
+      purchased_at TEXT,
+      expires_at TEXT,
+      status TEXT NOT NULL DEFAULT 'active',
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      FOREIGN KEY (account_id) REFERENCES capital_accounts(id) ON DELETE CASCADE
+    );
+  `)
 
   run("UPDATE shipments SET status = 'processing' WHERE status = 'ordered'")
   run("UPDATE shipments SET status = 'shipped' WHERE status = 'in_transit'")
@@ -358,6 +464,32 @@ function migrate(): void {
       cashId
     ])
   }
+
+  // Preserve pooled gift-card balances as individual cards when upgrading.
+  const giftAccounts = all<{ id: number; available: number; name: string }>(
+    "SELECT id, available, name FROM capital_accounts WHERE kind = 'gift_card'"
+  )
+  for (const account of giftAccounts) {
+    const cardCount =
+      get<{ n: number }>('SELECT COUNT(*) as n FROM gift_cards WHERE account_id = ?', [account.id])?.n ?? 0
+    if (Number(cardCount) === 0 && Number(account.available) > 0) {
+      const stamped = nowIso()
+      run(
+        `INSERT INTO gift_cards
+          (account_id, retailer, code, pin, balance, face_value, purchased_at, expires_at, status, notes, created_at, updated_at)
+         VALUES (?, ?, '', '', ?, ?, NULL, NULL, 'active', ?, ?, ?)`,
+        [
+          account.id,
+          account.name || 'Gift cards',
+          Number(account.available),
+          Number(account.available),
+          'Migrated from pooled gift-card balance.',
+          stamped,
+          stamped
+        ]
+      )
+    }
+  }
 }
 
 function seed(): void {
@@ -383,10 +515,36 @@ function seed(): void {
   run(
     `INSERT INTO capital_accounts (name, kind, available, credit_limit, notes, created_at, updated_at)
      VALUES (?, 'gift_card', ?, NULL, ?, ?, ?)`,
-    ['Vendor gift cards', 12400, 'Amazon / wholesale gift card residual.', stamped, stamped]
+    ['Vendor gift cards', 0, 'Click in to manage individual gift cards.', stamped, stamped]
   )
   const cardsId = lastId()
-  capitalEvent('opening', 12400, 0, 'Opened vendor gift cards', cardsId)
+  const seedCards: { retailer: string; code: string; balance: number; expires: string }[] = [
+    { retailer: 'Amazon', code: 'AMZN-SEED-1001', balance: 5000, expires: daysFromNow(365) },
+    { retailer: 'Costco', code: 'COSTCO-SEED-220', balance: 4000, expires: daysFromNow(180) },
+    { retailer: "Sam's Club", code: 'SAMS-SEED-88', balance: 3400, expires: daysFromNow(90) }
+  ]
+  let giftTotal = 0
+  for (const card of seedCards) {
+    giftTotal += card.balance
+    run(
+      `INSERT INTO gift_cards
+        (account_id, retailer, code, pin, balance, face_value, purchased_at, expires_at, status, notes, created_at, updated_at)
+       VALUES (?, ?, ?, '', ?, ?, ?, ?, 'active', '', ?, ?)`,
+      [
+        cardsId,
+        card.retailer,
+        card.code,
+        card.balance,
+        card.balance,
+        stamped.slice(0, 10),
+        card.expires,
+        stamped,
+        stamped
+      ]
+    )
+  }
+  run('UPDATE capital_accounts SET available = ?, updated_at = ? WHERE id = ?', [giftTotal, stamped, cardsId])
+  capitalEvent('opening', giftTotal, 0, 'Opened vendor gift cards', cardsId)
 
   run(
     `INSERT INTO capital_accounts (name, kind, available, credit_limit, notes, created_at, updated_at)
@@ -744,13 +902,16 @@ export function upsertAccount(input: CapitalAccountInput, id?: number): void {
   if (id) {
     const current = get<Record<string, SqlValue>>('SELECT * FROM capital_accounts WHERE id = ?', [id])
     if (!current) throw new Error('Capital source not found')
-    const delta = input.available - Number(current.available)
+    const cards = giftCardCount(id)
+    const isGift = input.kind === 'gift_card'
+    const available = isGift && cards > 0 ? Number(current.available) : input.available
+    const delta = available - Number(current.available)
     run(
       `UPDATE capital_accounts SET name=?, kind=?, available=?, credit_limit=?, notes=?, updated_at=? WHERE id=?`,
       [
         input.name.trim(),
         input.kind,
-        input.available,
+        available,
         input.creditLimit,
         input.notes.trim(),
         stamped,
@@ -760,15 +921,63 @@ export function upsertAccount(input: CapitalAccountInput, id?: number): void {
     if (delta !== 0) {
       capitalEvent('adjustment', delta, 0, `Adjusted ${input.name.trim()} balance`, id)
     }
+    if (isGift && cards === 0 && input.available > 0 && Number(current.available) === 0) {
+      run(
+        `INSERT INTO gift_cards
+          (account_id, retailer, code, pin, balance, face_value, purchased_at, expires_at, status, notes, created_at, updated_at)
+         VALUES (?, ?, '', '', ?, ?, NULL, NULL, 'active', ?, ?, ?)`,
+        [
+          id,
+          input.name.trim(),
+          input.available,
+          input.available,
+          'Opening balance for this gift card source.',
+          stamped,
+          stamped
+        ]
+      )
+      syncGiftCardAccountBalance(id)
+    } else if (isGift && cards > 0) {
+      syncGiftCardAccountBalance(id)
+    }
     log('capital', `Updated capital source ${input.name.trim()}`)
   } else {
     run(
       `INSERT INTO capital_accounts (name, kind, available, credit_limit, notes, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [input.name.trim(), input.kind, input.available, input.creditLimit, input.notes.trim(), stamped, stamped]
+      [
+        input.name.trim(),
+        input.kind,
+        input.kind === 'gift_card' ? 0 : input.available,
+        input.creditLimit,
+        input.notes.trim(),
+        stamped,
+        stamped
+      ]
     )
     const newId = lastId()
-    if (input.available !== 0) {
+    if (input.kind === 'gift_card' && input.available > 0) {
+      run(
+        `INSERT INTO gift_cards
+          (account_id, retailer, code, pin, balance, face_value, purchased_at, expires_at, status, notes, created_at, updated_at)
+         VALUES (?, ?, '', '', ?, ?, NULL, NULL, 'active', ?, ?, ?)`,
+        [
+          newId,
+          input.name.trim(),
+          input.available,
+          input.available,
+          'Opening balance for this gift card source.',
+          stamped,
+          stamped
+        ]
+      )
+      run('UPDATE capital_accounts SET available = ?, updated_at = ? WHERE id = ?', [
+        input.available,
+        stamped,
+        newId
+      ])
+      capitalEvent('opening', input.available, 0, `Opened ${input.name.trim()}`, newId)
+    } else if (input.available !== 0) {
       capitalEvent('opening', input.available, 0, `Opened ${input.name.trim()}`, newId)
     }
     log('capital', `Added capital source ${input.name.trim()}`)
@@ -789,6 +998,7 @@ export function deleteAccount(id: number): void {
   if (remaining !== 0) {
     capitalEvent('write_off', -remaining, 0, `Removed source ${account.name}`, id)
   }
+  run('DELETE FROM gift_cards WHERE account_id = ?', [id])
   run('DELETE FROM capital_accounts WHERE id = ?', [id])
   log('capital', `Removed capital source ${account.name}`)
   persist()
@@ -796,8 +1006,94 @@ export function deleteAccount(id: number): void {
 
 export function adjustAccount(id: number, delta: number, note: string): void {
   if (delta === 0) throw new Error('Enter an amount')
+  const account = get<Record<string, SqlValue>>('SELECT * FROM capital_accounts WHERE id = ?', [id])
+  if (!account) throw new Error('Capital source not found')
+  if (String(account.kind) === 'gift_card' && giftCardCount(id) > 0) {
+    throw new Error('Adjust individual gift cards on the gift cards desk')
+  }
   changeAccount(id, delta, delta > 0 ? 'deposit' : 'withdrawal', note.trim() || (delta > 0 ? 'Deposit' : 'Withdrawal'))
   log('capital', `${delta > 0 ? 'Deposited' : 'Withdrew'} $${Math.abs(delta).toLocaleString()}`)
+  persist()
+}
+
+export function listGiftCards(accountId?: number): GiftCard[] {
+  if (accountId != null) {
+    requireGiftCardAccount(accountId)
+    return all<Record<string, SqlValue>>(
+      'SELECT * FROM gift_cards WHERE account_id = ? ORDER BY retailer COLLATE NOCASE, balance DESC',
+      [accountId]
+    ).map(mapGiftCard)
+  }
+  return all<Record<string, SqlValue>>(
+    'SELECT * FROM gift_cards ORDER BY retailer COLLATE NOCASE, balance DESC'
+  ).map(mapGiftCard)
+}
+
+export function upsertGiftCard(input: GiftCardInput, id?: number): void {
+  requireGiftCardAccount(input.accountId)
+  if (!input.retailer.trim()) throw new Error('Retailer is required')
+  if (!Number.isFinite(input.balance) || input.balance < 0) throw new Error('Balance must be zero or more')
+  const stamped = nowIso()
+  const status = normalizeGiftCardStatus(input.status, input.balance, input.expiresAt)
+  const purchasedAt = input.purchasedAt?.trim() || null
+  const expiresAt = input.expiresAt?.trim() || null
+  const faceValue = input.faceValue
+
+  if (id) {
+    const current = get<Record<string, SqlValue>>('SELECT * FROM gift_cards WHERE id = ?', [id])
+    if (!current) throw new Error('Gift card not found')
+    if (Number(current.account_id) !== input.accountId) throw new Error('Gift card belongs to another source')
+    run(
+      `UPDATE gift_cards SET retailer=?, code=?, pin=?, balance=?, face_value=?, purchased_at=?, expires_at=?,
+        status=?, notes=?, updated_at=? WHERE id=?`,
+      [
+        input.retailer.trim(),
+        input.code.trim(),
+        input.pin.trim(),
+        input.balance,
+        faceValue,
+        purchasedAt,
+        expiresAt,
+        status,
+        input.notes.trim(),
+        stamped,
+        id
+      ]
+    )
+    log('capital', `Updated gift card ${input.retailer.trim()}`)
+  } else {
+    run(
+      `INSERT INTO gift_cards
+        (account_id, retailer, code, pin, balance, face_value, purchased_at, expires_at, status, notes, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        input.accountId,
+        input.retailer.trim(),
+        input.code.trim(),
+        input.pin.trim(),
+        input.balance,
+        faceValue,
+        purchasedAt,
+        expiresAt,
+        status,
+        input.notes.trim(),
+        stamped,
+        stamped
+      ]
+    )
+    log('capital', `Added gift card ${input.retailer.trim()}`)
+  }
+  syncGiftCardAccountBalance(input.accountId)
+  persist()
+}
+
+export function deleteGiftCard(id: number): void {
+  const current = get<Record<string, SqlValue>>('SELECT * FROM gift_cards WHERE id = ?', [id])
+  if (!current) throw new Error('Gift card not found')
+  const accountId = Number(current.account_id)
+  run('DELETE FROM gift_cards WHERE id = ?', [id])
+  syncGiftCardAccountBalance(accountId)
+  log('capital', `Removed gift card ${current.retailer}`)
   persist()
 }
 
