@@ -234,7 +234,7 @@ button {
 
 .metrics {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 14px;
 }
 
@@ -259,6 +259,24 @@ button {
   font-size: 26px;
   color: var(--black);
   font-weight: 600;
+}
+
+.metric .value.profit,
+.profit {
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.metric .value.loss,
+.loss {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.cell-input {
+  width: 7.5rem;
+  padding: 6px 8px;
+  font-family: var(--mono);
 }
 
 .metric .hint {
@@ -857,6 +875,26 @@ textarea {
   display: flex;
   gap: 6px;
   justify-content: flex-end;
+}
+
+.sku-link {
+  color: var(--gold-dark, var(--gold));
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.inventory-row-link {
+  cursor: pointer;
+}
+
+.inventory-row-link:hover td {
+  background: color-mix(in srgb, var(--gold) 8%, transparent);
+}
+
+.cost-layer-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .gift-status-active {

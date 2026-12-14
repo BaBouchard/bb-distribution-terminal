@@ -1,7 +1,13 @@
 import { useMemo, useState, type JSX } from 'react'
 import { Modal } from '../components/Modal'
 import { money, whenTime } from '../lib/format'
-import type { CapitalAccount, GiftCard, GiftCardInput, GiftCardStatus } from '@shared/types'
+import type {
+  CapitalAccount,
+  GiftCard,
+  GiftCardInput,
+  GiftCardOrderGroup,
+  GiftCardStatus
+} from '@shared/types'
 
 type SortKey = 'retailer' | 'balance_desc' | 'balance_asc' | 'expires' | 'newest' | 'status'
 
@@ -28,6 +34,7 @@ function emptyCard(accountId: number): GiftCardInput {
     pin: '',
     balance: 0,
     faceValue: null,
+    discountPercent: 0,
     purchasedAt: '',
     expiresAt: '',
     status: 'active',
@@ -59,12 +66,14 @@ function compareCards(a: GiftCard, b: GiftCard, sort: SortKey): number {
 export function GiftCards({
   account,
   cards,
+  orderGroups,
   currency,
   onBack,
   onRefresh
 }: {
   account: CapitalAccount
   cards: GiftCard[]
+  orderGroups: GiftCardOrderGroup[]
   currency: string
   onBack: () => void
   onRefresh: () => Promise<void>
@@ -74,6 +83,21 @@ export function GiftCards({
   const [statusFilter, setStatusFilter] = useState<'all' | GiftCardStatus>('active')
   const [error, setError] = useState('')
   const [editing, setEditing] = useState<{ id?: number; value: GiftCardInput } | null>(null)
+  const [assigning, setAssigning] = useState<GiftCard | null>(null)
+  const [assignMode, setAssignMode] = useState<'existing' | 'new'>('existing')
+  const [assignGroupId, setAssignGroupId] = useState('')
+  const [newGroupName, setNewGroupName] = useState('')
+
+  const groupById = useMemo(() => {
+    const map = new Map<number, GiftCardOrderGroup>()
+    for (const group of orderGroups) map.set(group.id, group)
+    return map
+  }, [orderGroups])
+
+  const openGroups = useMemo(
+    () => orderGroups.filter((group) => group.status === 'open'),
+    [orderGroups]
+  )
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -81,11 +105,12 @@ export function GiftCards({
       .filter((card) => {
         if (statusFilter !== 'all' && card.status !== statusFilter) return false
         if (!q) return true
-        const hay = `${card.retailer} ${card.code} ${card.pin} ${card.notes}`.toLowerCase()
+        const groupName = card.orderGroupId ? groupById.get(card.orderGroupId)?.name || '' : ''
+        const hay = `${card.retailer} ${card.code} ${card.pin} ${card.notes} ${groupName}`.toLowerCase()
         return hay.includes(q)
       })
       .sort((a, b) => compareCards(a, b, sort))
-  }, [cards, query, sort, statusFilter])
+  }, [cards, query, sort, statusFilter, groupById])
 
   const activeTotal = cards
     .filter((card) => card.status === 'active')
@@ -104,7 +129,8 @@ export function GiftCards({
           editing.value.faceValue === null || Number.isNaN(Number(editing.value.faceValue))
             ? null
             : Number(editing.value.faceValue),
-        balance: Number(editing.value.balance)
+        balance: Number(editing.value.balance),
+        discountPercent: Number(editing.value.discountPercent) || 0
       },
       editing.id
     )
@@ -126,6 +152,59 @@ export function GiftCards({
     await onRefresh()
   }
 
+  function openAssign(card: GiftCard): void {
+    setAssigning(card)
+    setError('')
+    setNewGroupName(`${card.retailer} order`)
+    if (openGroups.length) {
+      setAssignMode('existing')
+      setAssignGroupId(String(openGroups[0].id))
+    } else {
+      setAssignMode('new')
+      setAssignGroupId('')
+    }
+  }
+
+  async function submitAssign(): Promise<void> {
+    if (!assigning) return
+    setError('')
+    let result
+    if (assignMode === 'new') {
+      result = await window.api.createGiftCardOrderGroupAndAdd(assigning.id, newGroupName.trim())
+    } else {
+      if (!assignGroupId) {
+        setError('Pick an order group')
+        return
+      }
+      result = await window.api.addGiftCardToOrderGroup(assigning.id, Number(assignGroupId))
+    }
+    if (!result.ok) {
+      setError(result.error || 'Could not add card to order group')
+      return
+    }
+    setAssigning(null)
+    await onRefresh()
+  }
+
+  async function removeFromGroup(cardId: number): Promise<void> {
+    const result = await window.api.removeGiftCardFromOrderGroup(cardId)
+    if (!result.ok) {
+      setError(result.error || 'Could not remove from order group')
+      return
+    }
+    await onRefresh()
+  }
+
+  async function removeGroup(id: number): Promise<void> {
+    if (!window.confirm('Delete this order group? Cards stay on the desk, just ungrouped.')) return
+    const result = await window.api.deleteGiftCardOrderGroup(id)
+    if (!result.ok) {
+      setError(result.error || 'Could not delete order group')
+      return
+    }
+    await onRefresh()
+  }
+
   return (
     <>
       <div className="toolbar">
@@ -135,7 +214,7 @@ export function GiftCards({
         <div className="badge">{account.name}</div>
         <input
           className="search"
-          placeholder="Search retailer, code, notes"
+          placeholder="Search retailer, code, notes, order group"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
@@ -174,11 +253,52 @@ export function GiftCards({
           <div className="hint">{cards.length} total on file</div>
         </article>
         <article className="card metric">
-          <div className="label">Source available</div>
-          <div className="value">{money(account.available, currency)}</div>
-          <div className="hint">Synced from active cards</div>
+          <div className="label">Open order groups</div>
+          <div className="value">{openGroups.length}</div>
+          <div className="hint">Bundle cards for import discounts</div>
         </article>
       </div>
+
+      {openGroups.length ? (
+        <article className="card" style={{ marginTop: 14 }}>
+          <div className="section-title">
+            <h3>Order groups</h3>
+          </div>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Cards</th>
+                  <th>Face total</th>
+                  <th>Discount</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {openGroups.map((group) => (
+                  <tr key={group.id}>
+                    <td>
+                      <strong>{group.name}</strong>
+                      <div className="hint">
+                        {group.cards.map((card) => card.retailer).join(', ') || 'Empty'}
+                      </div>
+                    </td>
+                    <td className="num">{group.cardCount}</td>
+                    <td className="num">{money(group.faceTotal, currency)}</td>
+                    <td className="num">{group.discountPercent}%</td>
+                    <td>
+                      <button className="btn small danger" onClick={() => void removeGroup(group.id)}>
+                        Delete
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </article>
+      ) : null}
 
       {error ? <p className="error">{error}</p> : null}
 
@@ -190,60 +310,74 @@ export function GiftCards({
               <th>Code</th>
               <th>PIN</th>
               <th>Balance</th>
-              <th>Face</th>
+              <th>Disc %</th>
+              <th>Order group</th>
               <th>Expires</th>
               <th>Status</th>
-              <th>Notes</th>
               <th></th>
             </tr>
           </thead>
           <tbody>
-            {rows.map((card) => (
-              <tr key={card.id}>
-                <td>
-                  <strong>{card.retailer}</strong>
-                  <div className="hint">{whenTime(card.createdAt)}</div>
-                </td>
-                <td className="num">{card.code || '—'}</td>
-                <td className="num">{card.pin || '—'}</td>
-                <td className="num">{money(card.balance, currency)}</td>
-                <td className="num">{card.faceValue == null ? '—' : money(card.faceValue, currency)}</td>
-                <td>{card.expiresAt || '—'}</td>
-                <td>
-                  <span className={`badge gift-status-${card.status}`}>{card.status}</span>
-                </td>
-                <td>{card.notes || '—'}</td>
-                <td>
-                  <div className="row-actions">
-                    <button
-                      className="btn small ghost"
-                      onClick={() =>
-                        setEditing({
-                          id: card.id,
-                          value: {
-                            accountId: card.accountId,
-                            retailer: card.retailer,
-                            code: card.code,
-                            pin: card.pin,
-                            balance: card.balance,
-                            faceValue: card.faceValue,
-                            purchasedAt: card.purchasedAt || '',
-                            expiresAt: card.expiresAt || '',
-                            status: card.status,
-                            notes: card.notes
-                          }
-                        })
-                      }
-                    >
-                      Edit
-                    </button>
-                    <button className="btn small danger" onClick={() => void remove(card.id)}>
-                      Delete
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
+            {rows.map((card) => {
+              const group = card.orderGroupId ? groupById.get(card.orderGroupId) : null
+              return (
+                <tr key={card.id}>
+                  <td>
+                    <strong>{card.retailer}</strong>
+                    <div className="hint">{whenTime(card.createdAt)}</div>
+                  </td>
+                  <td className="num">{card.code || '—'}</td>
+                  <td className="num">{card.pin || '—'}</td>
+                  <td className="num">{money(card.balance, currency)}</td>
+                  <td className="num">{card.discountPercent}%</td>
+                  <td>{group ? group.name : '—'}</td>
+                  <td>{card.expiresAt || '—'}</td>
+                  <td>
+                    <span className={`badge gift-status-${card.status}`}>{card.status}</span>
+                  </td>
+                  <td>
+                    <div className="row-actions">
+                      {card.status === 'active' ? (
+                        <button className="btn small primary" onClick={() => openAssign(card)}>
+                          Add to order
+                        </button>
+                      ) : null}
+                      {card.orderGroupId ? (
+                        <button className="btn small ghost" onClick={() => void removeFromGroup(card.id)}>
+                          Ungroup
+                        </button>
+                      ) : null}
+                      <button
+                        className="btn small ghost"
+                        onClick={() =>
+                          setEditing({
+                            id: card.id,
+                            value: {
+                              accountId: card.accountId,
+                              retailer: card.retailer,
+                              code: card.code,
+                              pin: card.pin,
+                              balance: card.balance,
+                              faceValue: card.faceValue,
+                              discountPercent: card.discountPercent,
+                              purchasedAt: card.purchasedAt || '',
+                              expiresAt: card.expiresAt || '',
+                              status: card.status,
+                              notes: card.notes
+                            }
+                          })
+                        }
+                      >
+                        Edit
+                      </button>
+                      <button className="btn small danger" onClick={() => void remove(card.id)}>
+                        Delete
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              )
+            })}
             {!rows.length ? (
               <tr>
                 <td colSpan={9} className="hint">
@@ -333,6 +467,23 @@ export function GiftCards({
               />
             </label>
             <label>
+              Bought at discount %
+              <input
+                type="number"
+                min={0}
+                max={100}
+                step={0.1}
+                value={editing.value.discountPercent}
+                onChange={(event) =>
+                  setEditing({
+                    ...editing,
+                    value: { ...editing.value, discountPercent: Number(event.target.value) || 0 }
+                  })
+                }
+              />
+              <span className="hint">10 = paid 90¢ on the dollar for this card</span>
+            </label>
+            <label>
               Purchased
               <input
                 type="date"
@@ -374,6 +525,59 @@ export function GiftCards({
             </button>
             <button className="btn primary" onClick={() => void saveCard()}>
               Save card
+            </button>
+          </div>
+        </Modal>
+      ) : null}
+
+      {assigning ? (
+        <Modal title={`Add ${assigning.retailer} to order`} onClose={() => setAssigning(null)}>
+          <p className="hint" style={{ marginTop: 0 }}>
+            Order groups bundle gift cards you plan to spend on one retailer order. Import from confirmation can then
+            auto-fill the weighted discount %.
+          </p>
+          <div className="form-grid">
+            <label className="full">
+              Destination
+              <select
+                value={assignMode}
+                onChange={(event) => setAssignMode(event.target.value as 'existing' | 'new')}
+              >
+                <option value="existing" disabled={!openGroups.length}>
+                  Existing order group
+                </option>
+                <option value="new">Create new order group</option>
+              </select>
+            </label>
+            {assignMode === 'existing' ? (
+              <label className="full">
+                Order group
+                <select value={assignGroupId} onChange={(event) => setAssignGroupId(event.target.value)}>
+                  {openGroups.map((group) => (
+                    <option key={group.id} value={group.id}>
+                      {group.name} · {group.cardCount} card{group.cardCount === 1 ? '' : 's'} ·{' '}
+                      {group.discountPercent}% · {money(group.faceTotal, currency)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <label className="full">
+                New group name
+                <input
+                  value={newGroupName}
+                  onChange={(event) => setNewGroupName(event.target.value)}
+                  placeholder="e.g. Best Buy Mar 12"
+                />
+              </label>
+            )}
+          </div>
+          <div className="modal-actions">
+            <button className="btn ghost" onClick={() => setAssigning(null)}>
+              Cancel
+            </button>
+            <button className="btn primary" onClick={() => void submitAssign()}>
+              Add to order
             </button>
           </div>
         </Modal>

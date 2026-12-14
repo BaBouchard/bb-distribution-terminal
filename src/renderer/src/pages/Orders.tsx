@@ -5,6 +5,7 @@ import { carrierLabel, detectCarrier } from '@shared/carrier'
 import type {
   CapitalAccount,
   Deal,
+  GiftCardOrderGroup,
   Order,
   OrderItemInput,
   OrderStatus,
@@ -108,6 +109,7 @@ export function Orders({
   products,
   deals,
   accounts,
+  orderGroups,
   currency,
   onRefresh
 }: {
@@ -115,6 +117,7 @@ export function Orders({
   products: Product[]
   deals: Deal[]
   accounts: CapitalAccount[]
+  orderGroups: GiftCardOrderGroup[]
   currency: string
   onRefresh: () => Promise<void>
 }): JSX.Element {
@@ -127,8 +130,21 @@ export function Orders({
   const [showImport, setShowImport] = useState(false)
   const [importUrl, setImportUrl] = useState('')
   const [discountPercent, setDiscountPercent] = useState('0')
+  const [importGroupId, setImportGroupId] = useState('')
   const [importing, setImporting] = useState(false)
   const [importPreview, setImportPreview] = useState<ScrapedOrderDraft | null>(null)
+
+  const openOrderGroups = useMemo(
+    () => orderGroups.filter((group) => group.status === 'open' && group.cardCount > 0),
+    [orderGroups]
+  )
+
+  const selectedImportGroup = useMemo(
+    () => openOrderGroups.find((group) => String(group.id) === importGroupId) || null,
+    [openOrderGroups, importGroupId]
+  )
+
+  const discountLocked = Boolean(selectedImportGroup)
 
   const rows = useMemo(() => {
     return orders.filter((order) =>
@@ -190,7 +206,10 @@ export function Orders({
     setError('')
     setImporting(true)
     setImportPreview(null)
-    const result = await window.api.scrapeOrderConfirmation(importUrl.trim(), Number(discountPercent) || 0)
+    const rate = selectedImportGroup
+      ? selectedImportGroup.discountPercent
+      : Number(discountPercent) || 0
+    const result = await window.api.scrapeOrderConfirmation(importUrl.trim(), rate)
     setImporting(false)
     if (!result.ok || !result.data) {
       setError(result.error || 'Could not scrape confirmation page')
@@ -228,7 +247,9 @@ export function Orders({
     return form.trackingNumber.trim() ? carrierLabel(id) : ''
   }, [form.trackingNumber])
 
-  const discountRate = Number(discountPercent) || 0
+  const discountRate = selectedImportGroup
+    ? selectedImportGroup.discountPercent
+    : Number(discountPercent) || 0
 
   return (
     <>
@@ -248,6 +269,7 @@ export function Orders({
             setError('')
             setImportUrl('')
             setDiscountPercent('0')
+            setImportGroupId('')
             setImportPreview(null)
             setShowImport(true)
           }}
@@ -330,8 +352,8 @@ export function Orders({
       {showImport ? (
         <Modal title="Import from confirmation" wide onClose={() => !importing && setShowImport(false)}>
           <p className="hint" style={{ marginTop: 0 }}>
-            Paste the retailer order confirmation URL. If you paid with discounted gift cards, enter that discount rate
-            so spend is recorded at what you actually paid (e.g. page shows $100, 10% GC discount → $90 spend).
+            Paste the retailer order confirmation URL. Pick a gift-card order group to auto-fill the weighted discount,
+            or enter a percent manually. Group selection overrides any manual percent.
           </p>
           <div className="form-grid">
             <label className="full">
@@ -343,6 +365,37 @@ export function Orders({
                 disabled={importing}
               />
             </label>
+            <label className="full">
+              Gift card order group
+              <select
+                value={importGroupId}
+                disabled={importing}
+                onChange={(event) => {
+                  const next = event.target.value
+                  setImportGroupId(next)
+                  setImportPreview(null)
+                  if (next) {
+                    const group = openOrderGroups.find((item) => String(item.id) === next)
+                    if (group) setDiscountPercent(String(group.discountPercent))
+                  }
+                }}
+              >
+                <option value="">None — enter discount manually</option>
+                {openOrderGroups.map((group) => (
+                  <option key={group.id} value={group.id}>
+                    {group.name} · {group.cardCount} card{group.cardCount === 1 ? '' : 's'} ·{' '}
+                    {group.discountPercent}% off · {money(group.faceTotal, currency)} face
+                  </option>
+                ))}
+              </select>
+              {selectedImportGroup ? (
+                <span className="hint">
+                  Cards: {selectedImportGroup.cards.map((card) => `${card.retailer} (${card.discountPercent}%)`).join(', ')}
+                </span>
+              ) : (
+                <span className="hint">Build groups on Capital → gift cards → Add to order</span>
+              )}
+            </label>
             <label>
               Gift card discount %
               <input
@@ -350,11 +403,15 @@ export function Orders({
                 min={0}
                 max={100}
                 step={0.1}
-                value={discountPercent}
+                value={discountLocked ? String(selectedImportGroup?.discountPercent ?? discountPercent) : discountPercent}
                 onChange={(event) => setDiscountPercent(event.target.value)}
-                disabled={importing}
+                disabled={importing || discountLocked}
               />
-              <span className="hint">0 = face value. 10 = you paid 90¢ on the dollar.</span>
+              <span className="hint">
+                {discountLocked
+                  ? 'Locked to the selected order group’s weighted discount.'
+                  : '0 = face value. 10 = you paid 90¢ on the dollar.'}
+              </span>
             </label>
             <label>
               Effective rate

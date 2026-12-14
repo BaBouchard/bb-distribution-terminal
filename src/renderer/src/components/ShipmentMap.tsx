@@ -13,8 +13,10 @@ const STATUS_COLOR: Record<string, string> = {
   received: '#5a5a5a'
 }
 
-const LIGHT_TILES = 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png'
-const DARK_TILES = 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
+const ESRI_LIGHT = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}'
+const ESRI_LIGHT_LABELS = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}'
+const ESRI_DARK = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'
+const ESRI_DARK_LABELS = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}'
 
 function waitingLabel(pin: ShipmentPin): string {
   const carrier = pin.carrier ? carrierLabel(pin.carrier) : 'carrier'
@@ -44,12 +46,11 @@ function hasValidCoords(pin: ShipmentPin): boolean {
   return true
 }
 
-function createBaseTiles(darkMode: boolean): L.TileLayer {
-  return L.tileLayer(darkMode ? DARK_TILES : LIGHT_TILES, {
-    attribution: '&copy; OpenStreetMap &copy; CARTO',
-    subdomains: 'abcd',
-    maxZoom: 18
-  })
+function createBaseTiles(darkMode: boolean): L.LayerGroup {
+  const attribution = 'Tiles &copy; Esri'
+  const base = L.tileLayer(darkMode ? ESRI_DARK : ESRI_LIGHT, { attribution, maxZoom: 16 })
+  const labels = L.tileLayer(darkMode ? ESRI_DARK_LABELS : ESRI_LIGHT_LABELS, { maxZoom: 16 })
+  return L.layerGroup([base, labels])
 }
 
 export function ShipmentMap({
@@ -62,7 +63,7 @@ export function ShipmentMap({
   const root = useRef<HTMLDivElement>(null)
   const mapRef = useRef<L.Map | null>(null)
   const layerRef = useRef<L.LayerGroup | null>(null)
-  const tilesRef = useRef<L.TileLayer | null>(null)
+  const tilesRef = useRef<L.LayerGroup | null>(null)
   const [detailPin, setDetailPin] = useState<ShipmentPin | null>(null)
   const [brief, setBrief] = useState<{ pin: ShipmentPin; x: number; y: number } | null>(null)
 
@@ -106,7 +107,6 @@ export function ShipmentMap({
     }
     const tiles = createBaseTiles(darkMode)
     tiles.addTo(map)
-    tiles.bringToBack()
     tilesRef.current = tiles
   }, [darkMode])
 

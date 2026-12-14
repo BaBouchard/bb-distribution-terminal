@@ -1,11 +1,17 @@
 import type { ApiResult } from '../shared/types'
 import {
+  addGiftCardToOrderGroup,
+  addInventoryUnits,
   adjustAccount,
   adjustStock,
   closeDeal,
+  createGiftCardOrderGroup,
+  createGiftCardOrderGroupAndAdd,
   createOrder,
   deleteAccount,
   deleteGiftCard,
+  deleteGiftCardOrderGroup,
+  deleteInventoryUnit,
   deleteProduct,
   getDashboard,
   getDbPath,
@@ -13,13 +19,17 @@ import {
   listAccounts,
   listCapitalEvents,
   listDeals,
+  listGiftCardOrderGroups,
   listGiftCards,
+  listInventoryUnits,
   listOrders,
   listProducts,
   openDeal,
   receiveOrder,
   recordSale,
+  removeGiftCardFromOrderGroup,
   saveSettings,
+  updateInventoryUnit,
   updateOrder,
   updateOrderStatus,
   upsertAccount,
@@ -32,6 +42,7 @@ import type {
   CapitalAccountInput,
   DealInput,
   GiftCardInput,
+  InventoryUnitInput,
   Order,
   OrderInput,
   OrderStatus,
@@ -98,6 +109,23 @@ export async function handleRpc(
     case 'products:delete':
       return wrap(() => {
         deleteProduct(args[0] as number)
+        touch()
+      })
+    case 'products:units':
+      return wrap(() => listInventoryUnits(args[0] as number))
+    case 'products:addUnits':
+      return wrap(() => {
+        addInventoryUnits(args[0] as InventoryUnitInput)
+        touch()
+      })
+    case 'products:updateUnit':
+      return wrap(() => {
+        updateInventoryUnit(args[0] as number, args[1] as number, args[2] as string)
+        touch()
+      })
+    case 'products:deleteUnit':
+      return wrap(() => {
+        deleteInventoryUnit(args[0] as number)
         touch()
       })
     case 'products:adjust':
@@ -226,6 +254,35 @@ export async function handleRpc(
       return wrap(() => {
         deleteGiftCard(args[0] as number)
         touch()
+      })
+    case 'giftCardGroups:list':
+      return wrap(() => listGiftCardOrderGroups())
+    case 'giftCardGroups:create':
+      return wrap(() => {
+        const id = createGiftCardOrderGroup(String(args[0] || ''), String(args[1] || ''))
+        touch()
+        return id
+      })
+    case 'giftCardGroups:delete':
+      return wrap(() => {
+        deleteGiftCardOrderGroup(args[0] as number)
+        touch()
+      })
+    case 'giftCardGroups:addCard':
+      return wrap(() => {
+        addGiftCardToOrderGroup(args[0] as number, args[1] as number)
+        touch()
+      })
+    case 'giftCardGroups:removeCard':
+      return wrap(() => {
+        removeGiftCardFromOrderGroup(args[0] as number)
+        touch()
+      })
+    case 'giftCardGroups:createAndAdd':
+      return wrap(() => {
+        const id = createGiftCardOrderGroupAndAdd(args[0] as number, String(args[1] || ''))
+        touch()
+        return id
       })
     case 'app:dbPath':
       return wrap(() => getDbPath())

@@ -5,6 +5,7 @@ import { Dashboard } from './pages/Dashboard'
 import { Deals } from './pages/Deals'
 import { GiftCards } from './pages/GiftCards'
 import { Inventory } from './pages/Inventory'
+import { InventorySku } from './pages/InventorySku'
 import { Orders } from './pages/Orders'
 import { SettingsPage } from './pages/Settings'
 import type {
@@ -13,6 +14,7 @@ import type {
   DashboardData,
   Deal,
   GiftCard,
+  GiftCardOrderGroup,
   Order,
   PageId,
   Product,
@@ -22,6 +24,7 @@ import type {
 const TITLES: Record<PageId, string> = {
   dashboard: 'Command dashboard',
   inventory: 'Inventory desk',
+  inventory_sku: 'SKU units',
   orders: 'Orders',
   capital: 'Capital desk',
   gift_cards: 'Gift card desk',
@@ -35,6 +38,9 @@ const emptyDashboard: DashboardData = {
   totalCapital: 0,
   inventoryUnits: 0,
   inventoryValue: 0,
+  inventoryResellValue: 0,
+  inventoryExpectedProfit: 0,
+  inventoryUnpricedUnits: 0,
   inventorySkus: 0,
   inboundCount: 0,
   inboundUnits: 0,
@@ -49,6 +55,7 @@ const emptyDashboard: DashboardData = {
 export default function App(): JSX.Element {
   const [page, setPage] = useState<PageId>('dashboard')
   const [giftCardsAccountId, setGiftCardsAccountId] = useState<number | null>(null)
+  const [inventorySkuId, setInventorySkuId] = useState<number | null>(null)
   const [dashboard, setDashboard] = useState<DashboardData>(emptyDashboard)
   const [products, setProducts] = useState<Product[]>([])
   const [orders, setOrders] = useState<Order[]>([])
@@ -56,6 +63,7 @@ export default function App(): JSX.Element {
   const [accounts, setAccounts] = useState<CapitalAccount[]>([])
   const [events, setEvents] = useState<CapitalEvent[]>([])
   const [giftCards, setGiftCards] = useState<GiftCard[]>([])
+  const [giftCardOrderGroups, setGiftCardOrderGroups] = useState<GiftCardOrderGroup[]>([])
   const [settings, setSettings] = useState<Settings>({
     companyName: 'BB Distribution',
     currency: 'USD',
@@ -74,6 +82,7 @@ export default function App(): JSX.Element {
       accountList,
       eventList,
       giftCardList,
+      giftCardGroupList,
       settingsResult,
       pathResult
     ] = await Promise.all([
@@ -84,6 +93,7 @@ export default function App(): JSX.Element {
       window.api.listAccounts(),
       window.api.listCapitalEvents(),
       window.api.listGiftCards(),
+      window.api.listGiftCardOrderGroups(),
       window.api.getSettings(),
       window.api.getDbPath()
     ])
@@ -96,6 +106,7 @@ export default function App(): JSX.Element {
       accountList,
       eventList,
       giftCardList,
+      giftCardGroupList,
       settingsResult,
       pathResult
     ].find((result) => !result.ok)
@@ -111,6 +122,7 @@ export default function App(): JSX.Element {
     setAccounts(accountList.data)
     setEvents(eventList.data)
     setGiftCards(giftCardList.data)
+    setGiftCardOrderGroups(giftCardGroupList.data)
     setSettings(settingsResult.data)
     setDbPath(pathResult.data)
     setBootError('')
@@ -138,6 +150,8 @@ export default function App(): JSX.Element {
     ? giftCards.filter((card) => card.accountId === giftAccount.id)
     : []
 
+  const inventorySku = products.find((product) => product.id === inventorySkuId) || null
+
   return (
     <Layout page={page} title={TITLES[page]} companyName={settings.companyName} onNavigate={setPage}>
       {bootError ? <p className="error">{bootError}</p> : null}
@@ -153,7 +167,31 @@ export default function App(): JSX.Element {
         />
       ) : null}
       {page === 'inventory' ? (
-        <Inventory products={products} currency={settings.currency} onRefresh={refresh} />
+        <Inventory
+          products={products}
+          currency={settings.currency}
+          onRefresh={refresh}
+          onOpenSku={(productId) => {
+            setInventorySkuId(productId)
+            setPage('inventory_sku')
+          }}
+        />
+      ) : null}
+      {page === 'inventory_sku' && inventorySku ? (
+        <InventorySku
+          product={inventorySku}
+          currency={settings.currency}
+          onBack={() => setPage('inventory')}
+          onRefresh={refresh}
+        />
+      ) : null}
+      {page === 'inventory_sku' && !inventorySku ? (
+        <div className="card">
+          <p className="hint">SKU not found.</p>
+          <button className="btn primary" onClick={() => setPage('inventory')}>
+            Back to Inventory
+          </button>
+        </div>
       ) : null}
       {page === 'orders' ? (
         <Orders
@@ -161,6 +199,7 @@ export default function App(): JSX.Element {
           products={products}
           deals={deals}
           accounts={accounts}
+          orderGroups={giftCardOrderGroups}
           currency={settings.currency}
           onRefresh={refresh}
         />
@@ -182,6 +221,7 @@ export default function App(): JSX.Element {
         <GiftCards
           account={giftAccount}
           cards={accountGiftCards}
+          orderGroups={giftCardOrderGroups}
           currency={settings.currency}
           onBack={() => setPage('capital')}
           onRefresh={refresh}

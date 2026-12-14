@@ -18,6 +18,10 @@ export function createWebApi(): TerminalApi {
     listProducts: () => rpc('products:list'),
     upsertProduct: (input, id) => rpc('products:upsert', [input, id]),
     deleteProduct: (id) => rpc('products:delete', [id]),
+    listInventoryUnits: (productId) => rpc('products:units', [productId]),
+    addInventoryUnits: (input) => rpc('products:addUnits', [input]),
+    updateInventoryUnit: (id, unitCost, notes) => rpc('products:updateUnit', [id, unitCost, notes]),
+    deleteInventoryUnit: (id) => rpc('products:deleteUnit', [id]),
     adjustStock: (id, delta, note) => rpc('products:adjust', [id, delta, note]),
     recordSale: (id, quantity, unitPrice) => rpc('products:sell', [id, quantity, unitPrice]),
     listOrders: () => rpc('orders:list'),
@@ -48,6 +52,12 @@ export function createWebApi(): TerminalApi {
     listGiftCards: (accountId) => rpc('giftCards:list', [accountId]),
     upsertGiftCard: (input, id) => rpc('giftCards:upsert', [input, id]),
     deleteGiftCard: (id) => rpc('giftCards:delete', [id]),
+    listGiftCardOrderGroups: () => rpc('giftCardGroups:list'),
+    createGiftCardOrderGroup: (name, notes) => rpc('giftCardGroups:create', [name, notes]),
+    deleteGiftCardOrderGroup: (id) => rpc('giftCardGroups:delete', [id]),
+    addGiftCardToOrderGroup: (cardId, groupId) => rpc('giftCardGroups:addCard', [cardId, groupId]),
+    removeGiftCardFromOrderGroup: (cardId) => rpc('giftCardGroups:removeCard', [cardId]),
+    createGiftCardOrderGroupAndAdd: (cardId, name) => rpc('giftCardGroups:createAndAdd', [cardId, name]),
     getDbPath: () => rpc('app:dbPath'),
     onBooksUpdated: (callback) => {
       const source = new EventSource('/events/books')

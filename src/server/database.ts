@@ -12,7 +12,11 @@ import type {
   DealInput,
   GiftCard,
   GiftCardInput,
+  GiftCardOrderGroup,
+  GiftCardOrderGroupStatus,
   GiftCardStatus,
+  InventoryUnit,
+  InventoryUnitInput,
   Order,
   OrderInput,
   OrderStatus,
@@ -23,6 +27,7 @@ import type {
   TrackingUpdate
 } from '../shared/types'
 import { detectCarrier } from '../shared/carrier'
+import { computeGiftCardGroupDiscount, giftCardGroupFaceTotal } from '../shared/gift-card-groups'
 
 let db: Database
 let dbPath: string
@@ -107,20 +112,85 @@ function ensureColumn(table: string, column: string, spec: string): void {
 }
 
 function mapProduct(row: Record<string, SqlValue>): Product {
+  const quantity = Number(row.quantity)
+  const unitCost = Number(row.unit_cost)
+  const unitPrice = Number(row.unit_price)
+  const totalCost =
+    row.total_cost === null || row.total_cost === undefined
+      ? quantity * unitCost
+      : Number(row.total_cost)
   return {
     id: Number(row.id),
     sku: String(row.sku),
     name: String(row.name),
     category: String(row.category ?? ''),
-    unitCost: Number(row.unit_cost),
-    unitPrice: Number(row.unit_price),
-    quantity: Number(row.quantity),
+    unitCost,
+    unitPrice,
+    quantity,
+    totalCost,
+    totalPrice: quantity * unitPrice,
     location: String(row.location ?? ''),
     reorderPoint: Number(row.reorder_point),
     notes: String(row.notes ?? ''),
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at)
   }
+}
+
+function mapInventoryUnit(row: Record<string, SqlValue>): InventoryUnit {
+  return {
+    id: Number(row.id),
+    productId: Number(row.product_id),
+    unitCost: Number(row.unit_cost),
+    notes: String(row.notes ?? ''),
+    sourceOrderId:
+      row.source_order_id === null || row.source_order_id === undefined
+        ? null
+        : Number(row.source_order_id),
+    createdAt: String(row.created_at)
+  }
+}
+
+function syncProductFromUnits(productId: number): void {
+  const stats = get<{ qty: number; total: number }>(
+    `SELECT COALESCE(COUNT(*), 0) as qty, COALESCE(SUM(unit_cost), 0) as total
+     FROM inventory_units WHERE product_id = ?`,
+    [productId]
+  )
+  const qty = Number(stats?.qty ?? 0)
+  const total = Number(stats?.total ?? 0)
+  const avg = qty > 0 ? total / qty : 0
+  run('UPDATE products SET quantity = ?, unit_cost = ?, updated_at = ? WHERE id = ?', [
+    qty,
+    avg,
+    nowIso(),
+    productId
+  ])
+}
+
+function insertInventoryUnits(
+  productId: number,
+  quantity: number,
+  unitCost: number,
+  notes: string,
+  sourceOrderId: number | null
+): void {
+  if (!Number.isInteger(quantity) || quantity <= 0) {
+    throw new Error('Quantity must be a positive whole number')
+  }
+  if (!Number.isFinite(unitCost) || unitCost < 0) {
+    throw new Error('Unit cost must be zero or more')
+  }
+  const stamped = nowIso()
+  const note = notes.trim()
+  for (let i = 0; i < quantity; i += 1) {
+    run(
+      `INSERT INTO inventory_units (product_id, unit_cost, notes, source_order_id, created_at)
+       VALUES (?, ?, ?, ?, ?)`,
+      [productId, unitCost, note, sourceOrderId, stamped]
+    )
+  }
+  syncProductFromUnits(productId)
 }
 
 function mapAccount(row: Record<string, SqlValue>): CapitalAccount {
@@ -145,6 +215,9 @@ function mapGiftCard(row: Record<string, SqlValue>): GiftCard {
     pin: String(row.pin ?? ''),
     balance: Number(row.balance),
     faceValue: row.face_value === null || row.face_value === undefined ? null : Number(row.face_value),
+    discountPercent: Number(row.discount_percent ?? 0),
+    orderGroupId:
+      row.order_group_id === null || row.order_group_id === undefined ? null : Number(row.order_group_id),
     purchasedAt: row.purchased_at === null || row.purchased_at === undefined ? null : String(row.purchased_at),
     expiresAt: row.expires_at === null || row.expires_at === undefined ? null : String(row.expires_at),
     status: String(row.status ?? 'active') as GiftCardStatus,
@@ -394,6 +467,8 @@ function createSchema(): void {
       pin TEXT NOT NULL DEFAULT '',
       balance REAL NOT NULL DEFAULT 0,
       face_value REAL,
+      discount_percent REAL NOT NULL DEFAULT 0,
+      order_group_id INTEGER,
       purchased_at TEXT,
       expires_at TEXT,
       status TEXT NOT NULL DEFAULT 'active',
@@ -401,6 +476,23 @@ function createSchema(): void {
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL,
       FOREIGN KEY (account_id) REFERENCES capital_accounts(id) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS gift_card_order_groups (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'open',
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS inventory_units (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      product_id INTEGER NOT NULL,
+      unit_cost REAL NOT NULL DEFAULT 0,
+      notes TEXT NOT NULL DEFAULT '',
+      source_order_id INTEGER,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
     );
   `)
 }
@@ -428,6 +520,8 @@ function migrate(): void {
       pin TEXT NOT NULL DEFAULT '',
       balance REAL NOT NULL DEFAULT 0,
       face_value REAL,
+      discount_percent REAL NOT NULL DEFAULT 0,
+      order_group_id INTEGER,
       purchased_at TEXT,
       expires_at TEXT,
       status TEXT NOT NULL DEFAULT 'active',
@@ -436,7 +530,45 @@ function migrate(): void {
       updated_at TEXT NOT NULL,
       FOREIGN KEY (account_id) REFERENCES capital_accounts(id) ON DELETE CASCADE
     );
+    CREATE TABLE IF NOT EXISTS gift_card_order_groups (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'open',
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS inventory_units (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      product_id INTEGER NOT NULL,
+      unit_cost REAL NOT NULL DEFAULT 0,
+      notes TEXT NOT NULL DEFAULT '',
+      source_order_id INTEGER,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+    );
   `)
+  ensureColumn('gift_cards', 'discount_percent', 'REAL NOT NULL DEFAULT 0')
+  ensureColumn('gift_cards', 'order_group_id', 'INTEGER')
+
+  // Migrate pooled product qty into individual on-hand units (once).
+  const productsNeedingUnits = all<{ id: number; quantity: number; unit_cost: number; sku: string }>(
+    `SELECT p.id, p.quantity, p.unit_cost, p.sku FROM products p
+     WHERE p.quantity > 0
+       AND NOT EXISTS (SELECT 1 FROM inventory_units u WHERE u.product_id = p.id)`
+  )
+  for (const product of productsNeedingUnits) {
+    const qty = Math.max(0, Math.floor(Number(product.quantity)))
+    const stamped = nowIso()
+    for (let i = 0; i < qty; i += 1) {
+      run(
+        `INSERT INTO inventory_units (product_id, unit_cost, notes, source_order_id, created_at)
+         VALUES (?, ?, ?, NULL, ?)`,
+        [product.id, Number(product.unit_cost), 'Migrated from pooled SKU quantity', stamped]
+      )
+    }
+    syncProductFromUnits(product.id)
+  }
 
   run("UPDATE shipments SET status = 'processing' WHERE status = 'ordered'")
   run("UPDATE shipments SET status = 'shipped' WHERE status = 'in_transit'")
@@ -569,9 +701,21 @@ function seed(): void {
   for (const product of products) {
     run(
       `INSERT INTO products (sku, name, category, unit_cost, unit_price, quantity, location, reorder_point, notes, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?)`,
-      [...product, stamped, stamped]
+       VALUES (?, ?, ?, ?, ?, 0, ?, ?, '', ?, ?)`,
+      [
+        product[0],
+        product[1],
+        product[2],
+        product[3],
+        product[4],
+        product[6],
+        product[7],
+        stamped,
+        stamped
+      ]
     )
+    const productId = lastId()
+    insertInventoryUnits(productId, product[5], product[3], 'Seed stock', null)
   }
 
   run(
@@ -739,17 +883,23 @@ export function saveSettings(settings: Settings): void {
 export function getDashboard(): DashboardData {
   const available =
     get<{ n: number }>('SELECT COALESCE(SUM(available), 0) as n FROM capital_accounts')?.n ?? 0
-  const working =
-    get<{ n: number }>("SELECT COALESCE(SUM(capital_allocated), 0) as n FROM deals WHERE status = 'open'")?.n ?? 0
 
   const inventory = get<{ units: number; value: number; skus: number; low: number }>(
     `SELECT
-      COALESCE(SUM(quantity), 0) as units,
-      COALESCE(SUM(quantity * unit_cost), 0) as value,
-      COUNT(*) as skus,
-      SUM(CASE WHEN quantity <= reorder_point THEN 1 ELSE 0 END) as low
-     FROM products`
+      (SELECT COALESCE(COUNT(*), 0) FROM inventory_units) as units,
+      (SELECT COALESCE(SUM(unit_cost), 0) FROM inventory_units) as value,
+      (SELECT COUNT(*) FROM products) as skus,
+      (SELECT COUNT(*) FROM products WHERE quantity > 0 AND quantity <= reorder_point) as low`
   ) || { units: 0, value: 0, skus: 0, low: 0 }
+
+  const resell = get<{ resell: number; valued_cost: number; unpriced: number }>(
+    `SELECT
+      COALESCE(SUM(CASE WHEN p.unit_price > 0 THEN p.unit_price ELSE 0 END), 0) as resell,
+      COALESCE(SUM(CASE WHEN p.unit_price > 0 THEN u.unit_cost ELSE 0 END), 0) as valued_cost,
+      COALESCE(SUM(CASE WHEN p.unit_price > 0 THEN 0 ELSE 1 END), 0) as unpriced
+     FROM inventory_units u
+     JOIN products p ON p.id = u.product_id`
+  ) || { resell: 0, valued_cost: 0, unpriced: 0 }
 
   const inbound = get<{ count: number; units: number; value: number }>(
     `SELECT
@@ -795,10 +945,13 @@ export function getDashboard(): DashboardData {
 
   return {
     availableCapital: Number(available),
-    workingCapital: Number(working),
-    totalCapital: Number(available) + Number(working),
+    workingCapital: Number(inventory.value) + Number(inbound.value),
+    totalCapital: Number(available) + Number(inventory.value) + Number(inbound.value),
     inventoryUnits: Number(inventory.units),
     inventoryValue: Number(inventory.value),
+    inventoryResellValue: Number(resell.resell),
+    inventoryExpectedProfit: Number(resell.resell) - Number(resell.valued_cost),
+    inventoryUnpricedUnits: Number(resell.unpriced),
     inventorySkus: Number(inventory.skus),
     inboundCount: Number(inbound.count),
     inboundUnits: Number(inbound.units),
@@ -812,21 +965,32 @@ export function getDashboard(): DashboardData {
 }
 
 export function listProducts(): Product[] {
-  return all<Record<string, SqlValue>>('SELECT * FROM products ORDER BY name').map(mapProduct)
+  return all<Record<string, SqlValue>>(
+    `SELECT p.*,
+      (SELECT COALESCE(SUM(u.unit_cost), 0) FROM inventory_units u WHERE u.product_id = p.id) as total_cost,
+      (SELECT COUNT(*) FROM inventory_units u WHERE u.product_id = p.id) as quantity
+     FROM products p
+     ORDER BY p.name`
+  ).map(mapProduct)
 }
 
 export function upsertProduct(input: ProductInput, id?: number): void {
+  if (!input.sku.trim()) throw new Error('SKU is required')
+  if (!input.name.trim()) throw new Error('Name is required')
+  if (!Number.isFinite(input.unitPrice) || input.unitPrice < 0) {
+    throw new Error('Estimated resell must be zero or more')
+  }
   const stamped = nowIso()
   if (id) {
+    const current = get<Record<string, SqlValue>>('SELECT * FROM products WHERE id = ?', [id])
+    if (!current) throw new Error('Product not found')
     run(
-      `UPDATE products SET sku=?, name=?, category=?, unit_cost=?, unit_price=?, quantity=?, location=?, reorder_point=?, notes=?, updated_at=? WHERE id=?`,
+      `UPDATE products SET sku=?, name=?, category=?, unit_price=?, location=?, reorder_point=?, notes=?, updated_at=? WHERE id=?`,
       [
         input.sku.trim(),
         input.name.trim(),
         input.category.trim(),
-        input.unitCost,
         input.unitPrice,
-        input.quantity,
         input.location.trim(),
         input.reorderPoint,
         input.notes.trim(),
@@ -834,18 +998,19 @@ export function upsertProduct(input: ProductInput, id?: number): void {
         id
       ]
     )
-    log('inventory', `Updated product ${input.sku}`)
+    syncProductFromUnits(id)
+    log('inventory', `Updated SKU shell ${input.sku}`)
   } else {
+    const clash = get<{ id: number }>('SELECT id FROM products WHERE sku = ?', [input.sku.trim()])
+    if (clash) throw new Error('That SKU already exists')
     run(
       `INSERT INTO products (sku, name, category, unit_cost, unit_price, quantity, location, reorder_point, notes, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, 0, ?, 0, ?, ?, ?, ?, ?)`,
       [
         input.sku.trim(),
         input.name.trim(),
         input.category.trim(),
-        input.unitCost,
         input.unitPrice,
-        input.quantity,
         input.location.trim(),
         input.reorderPoint,
         input.notes.trim(),
@@ -853,24 +1018,82 @@ export function upsertProduct(input: ProductInput, id?: number): void {
         stamped
       ]
     )
-    log('inventory', `Added product ${input.sku} - ${input.name}`)
+    log('inventory', `Added SKU shell ${input.sku} - ${input.name}`)
   }
   persist()
 }
 
 export function deleteProduct(id: number): void {
   const product = get<{ sku: string }>('SELECT sku FROM products WHERE id = ?', [id])
+  run('DELETE FROM inventory_units WHERE product_id = ?', [id])
   run('DELETE FROM products WHERE id = ?', [id])
   if (product) log('inventory', `Removed product ${product.sku}`)
+  persist()
+}
+
+export function listInventoryUnits(productId: number): InventoryUnit[] {
+  const product = get<{ id: number }>('SELECT id FROM products WHERE id = ?', [productId])
+  if (!product) throw new Error('Product not found')
+  return all<Record<string, SqlValue>>(
+    'SELECT * FROM inventory_units WHERE product_id = ? ORDER BY unit_cost ASC, id ASC',
+    [productId]
+  ).map(mapInventoryUnit)
+}
+
+export function addInventoryUnits(input: InventoryUnitInput): void {
+  const product = get<{ sku: string }>('SELECT sku FROM products WHERE id = ?', [input.productId])
+  if (!product) throw new Error('Product not found')
+  insertInventoryUnits(input.productId, input.quantity, input.unitCost, input.notes, null)
+  log(
+    'inventory',
+    `Added ${input.quantity} unit(s) to ${product.sku} @ $${Number(input.unitCost).toFixed(2)}`
+  )
+  persist()
+}
+
+export function updateInventoryUnit(id: number, unitCost: number, notes: string): void {
+  const unit = get<Record<string, SqlValue>>('SELECT * FROM inventory_units WHERE id = ?', [id])
+  if (!unit) throw new Error('Inventory unit not found')
+  if (!Number.isFinite(unitCost) || unitCost < 0) throw new Error('Unit cost must be zero or more')
+  run('UPDATE inventory_units SET unit_cost = ?, notes = ? WHERE id = ?', [
+    unitCost,
+    notes.trim(),
+    id
+  ])
+  syncProductFromUnits(Number(unit.product_id))
+  log('inventory', `Updated inventory unit #${id} cost`)
+  persist()
+}
+
+export function deleteInventoryUnit(id: number): void {
+  const unit = get<Record<string, SqlValue>>('SELECT * FROM inventory_units WHERE id = ?', [id])
+  if (!unit) throw new Error('Inventory unit not found')
+  const productId = Number(unit.product_id)
+  run('DELETE FROM inventory_units WHERE id = ?', [id])
+  syncProductFromUnits(productId)
+  log('inventory', `Removed inventory unit #${id}`)
   persist()
 }
 
 export function adjustStock(id: number, delta: number, note: string): void {
   const product = get<Record<string, SqlValue>>('SELECT * FROM products WHERE id = ?', [id])
   if (!product) throw new Error('Product not found')
-  const next = Number(product.quantity) + delta
-  if (next < 0) throw new Error('Quantity cannot go below zero')
-  run('UPDATE products SET quantity = ?, updated_at = ? WHERE id = ?', [next, nowIso(), id])
+  if (!Number.isInteger(delta) || delta === 0) throw new Error('Enter a whole-number adjustment')
+  if (delta > 0) {
+    const cost = Number(product.unit_cost) || 0
+    insertInventoryUnits(id, delta, cost, note.trim() || 'Stock adjustment (+)', null)
+  } else {
+    const remove = Math.abs(delta)
+    const units = all<{ id: number }>(
+      'SELECT id FROM inventory_units WHERE product_id = ? ORDER BY id ASC LIMIT ?',
+      [id, remove]
+    )
+    if (units.length < remove) throw new Error('Quantity cannot go below zero')
+    for (const unit of units) {
+      run('DELETE FROM inventory_units WHERE id = ?', [unit.id])
+    }
+    syncProductFromUnits(id)
+  }
   log('inventory', `Adjusted ${product.sku} by ${delta > 0 ? '+' : ''}${delta}. ${note}`.trim())
   persist()
 }
@@ -878,11 +1101,18 @@ export function adjustStock(id: number, delta: number, note: string): void {
 export function recordSale(id: number, quantity: number, unitPrice: number): void {
   const product = get<Record<string, SqlValue>>('SELECT * FROM products WHERE id = ?', [id])
   if (!product) throw new Error('Product not found')
-  if (quantity <= 0) throw new Error('Quantity must be greater than zero')
-  if (Number(product.quantity) < quantity) throw new Error('Not enough on-hand inventory')
+  if (!Number.isInteger(quantity) || quantity <= 0) throw new Error('Quantity must be a positive whole number')
+  const units = all<{ id: number }>(
+    'SELECT id FROM inventory_units WHERE product_id = ? ORDER BY id ASC LIMIT ?',
+    [id, quantity]
+  )
+  if (units.length < quantity) throw new Error('Not enough on-hand inventory')
+  for (const unit of units) {
+    run('DELETE FROM inventory_units WHERE id = ?', [unit.id])
+  }
+  syncProductFromUnits(id)
   const proceeds = quantity * unitPrice
   const accountId = defaultCashAccountId()
-  run('UPDATE products SET quantity = quantity - ?, updated_at = ? WHERE id = ?', [quantity, nowIso(), id])
   if (accountId) {
     changeAccount(accountId, proceeds, 'sale', `Sale of ${quantity} x ${product.sku}`)
   } else {
@@ -1033,6 +1263,7 @@ export function upsertGiftCard(input: GiftCardInput, id?: number): void {
   requireGiftCardAccount(input.accountId)
   if (!input.retailer.trim()) throw new Error('Retailer is required')
   if (!Number.isFinite(input.balance) || input.balance < 0) throw new Error('Balance must be zero or more')
+  const discountPercent = Math.min(100, Math.max(0, Number(input.discountPercent) || 0))
   const stamped = nowIso()
   const status = normalizeGiftCardStatus(input.status, input.balance, input.expiresAt)
   const purchasedAt = input.purchasedAt?.trim() || null
@@ -1044,14 +1275,15 @@ export function upsertGiftCard(input: GiftCardInput, id?: number): void {
     if (!current) throw new Error('Gift card not found')
     if (Number(current.account_id) !== input.accountId) throw new Error('Gift card belongs to another source')
     run(
-      `UPDATE gift_cards SET retailer=?, code=?, pin=?, balance=?, face_value=?, purchased_at=?, expires_at=?,
-        status=?, notes=?, updated_at=? WHERE id=?`,
+      `UPDATE gift_cards SET retailer=?, code=?, pin=?, balance=?, face_value=?, discount_percent=?,
+        purchased_at=?, expires_at=?, status=?, notes=?, updated_at=? WHERE id=?`,
       [
         input.retailer.trim(),
         input.code.trim(),
         input.pin.trim(),
         input.balance,
         faceValue,
+        discountPercent,
         purchasedAt,
         expiresAt,
         status,
@@ -1064,8 +1296,9 @@ export function upsertGiftCard(input: GiftCardInput, id?: number): void {
   } else {
     run(
       `INSERT INTO gift_cards
-        (account_id, retailer, code, pin, balance, face_value, purchased_at, expires_at, status, notes, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        (account_id, retailer, code, pin, balance, face_value, discount_percent, order_group_id,
+         purchased_at, expires_at, status, notes, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)`,
       [
         input.accountId,
         input.retailer.trim(),
@@ -1073,6 +1306,7 @@ export function upsertGiftCard(input: GiftCardInput, id?: number): void {
         input.pin.trim(),
         input.balance,
         faceValue,
+        discountPercent,
         purchasedAt,
         expiresAt,
         status,
@@ -1095,6 +1329,97 @@ export function deleteGiftCard(id: number): void {
   syncGiftCardAccountBalance(accountId)
   log('capital', `Removed gift card ${current.retailer}`)
   persist()
+}
+
+function mapOrderGroup(row: Record<string, SqlValue>, cards: GiftCard[]): GiftCardOrderGroup {
+  return {
+    id: Number(row.id),
+    name: String(row.name),
+    status: String(row.status ?? 'open') as GiftCardOrderGroupStatus,
+    notes: String(row.notes ?? ''),
+    createdAt: String(row.created_at),
+    updatedAt: String(row.updated_at),
+    cardCount: cards.length,
+    faceTotal: giftCardGroupFaceTotal(cards),
+    discountPercent: computeGiftCardGroupDiscount(cards),
+    cards
+  }
+}
+
+export function listGiftCardOrderGroups(status?: GiftCardOrderGroupStatus): GiftCardOrderGroup[] {
+  const rows =
+    status != null
+      ? all<Record<string, SqlValue>>(
+          'SELECT * FROM gift_card_order_groups WHERE status = ? ORDER BY updated_at DESC',
+          [status]
+        )
+      : all<Record<string, SqlValue>>('SELECT * FROM gift_card_order_groups ORDER BY updated_at DESC')
+  return rows.map((row) => {
+    const cards = all<Record<string, SqlValue>>(
+      'SELECT * FROM gift_cards WHERE order_group_id = ? ORDER BY retailer COLLATE NOCASE',
+      [row.id]
+    ).map(mapGiftCard)
+    return mapOrderGroup(row, cards)
+  })
+}
+
+export function createGiftCardOrderGroup(name: string, notes = ''): number {
+  const trimmed = name.trim()
+  if (!trimmed) throw new Error('Order group name is required')
+  const stamped = nowIso()
+  run(
+    `INSERT INTO gift_card_order_groups (name, status, notes, created_at, updated_at)
+     VALUES (?, 'open', ?, ?, ?)`,
+    [trimmed, notes.trim(), stamped, stamped]
+  )
+  const id = lastId()
+  log('capital', `Created gift card order group ${trimmed}`)
+  persist()
+  return id
+}
+
+export function deleteGiftCardOrderGroup(id: number): void {
+  const group = get<Record<string, SqlValue>>('SELECT * FROM gift_card_order_groups WHERE id = ?', [id])
+  if (!group) throw new Error('Order group not found')
+  run('UPDATE gift_cards SET order_group_id = NULL, updated_at = ? WHERE order_group_id = ?', [
+    nowIso(),
+    id
+  ])
+  run('DELETE FROM gift_card_order_groups WHERE id = ?', [id])
+  log('capital', `Removed gift card order group ${group.name}`)
+  persist()
+}
+
+export function addGiftCardToOrderGroup(cardId: number, groupId: number): void {
+  const card = get<Record<string, SqlValue>>('SELECT * FROM gift_cards WHERE id = ?', [cardId])
+  if (!card) throw new Error('Gift card not found')
+  const group = get<Record<string, SqlValue>>('SELECT * FROM gift_card_order_groups WHERE id = ?', [groupId])
+  if (!group) throw new Error('Order group not found')
+  if (String(group.status) !== 'open') throw new Error('That order group is closed')
+  const stamped = nowIso()
+  run('UPDATE gift_cards SET order_group_id = ?, updated_at = ? WHERE id = ?', [groupId, stamped, cardId])
+  run('UPDATE gift_card_order_groups SET updated_at = ? WHERE id = ?', [stamped, groupId])
+  log('capital', `Added ${card.retailer} to order group ${group.name}`)
+  persist()
+}
+
+export function removeGiftCardFromOrderGroup(cardId: number): void {
+  const card = get<Record<string, SqlValue>>('SELECT * FROM gift_cards WHERE id = ?', [cardId])
+  if (!card) throw new Error('Gift card not found')
+  const stamped = nowIso()
+  const groupId = card.order_group_id
+  run('UPDATE gift_cards SET order_group_id = NULL, updated_at = ? WHERE id = ?', [stamped, cardId])
+  if (groupId != null) {
+    run('UPDATE gift_card_order_groups SET updated_at = ? WHERE id = ?', [stamped, groupId])
+  }
+  log('capital', `Removed ${card.retailer} from order group`)
+  persist()
+}
+
+export function createGiftCardOrderGroupAndAdd(cardId: number, name: string): number {
+  const id = createGiftCardOrderGroup(name)
+  addGiftCardToOrderGroup(cardId, id)
+  return id
 }
 
 export function listOrders(): Order[] {
@@ -1204,25 +1529,22 @@ export function receiveOrder(id: number): void {
 
   const stamped = nowIso()
   for (const item of order.items) {
-    const existing = get<Record<string, SqlValue>>('SELECT * FROM products WHERE sku = ?', [item.sku])
-    if (existing) {
-      const oldQty = Number(existing.quantity)
-      const oldCost = Number(existing.unit_cost)
-      const newQty = oldQty + item.quantity
-      const blended = newQty === 0 ? item.unitCost : (oldQty * oldCost + item.quantity * item.unitCost) / newQty
-      run('UPDATE products SET quantity = ?, unit_cost = ?, updated_at = ? WHERE id = ?', [
-        newQty,
-        blended,
-        stamped,
-        Number(existing.id)
-      ])
-    } else {
+    let product = get<Record<string, SqlValue>>('SELECT * FROM products WHERE sku = ?', [item.sku])
+    if (!product) {
       run(
         `INSERT INTO products (sku, name, category, unit_cost, unit_price, quantity, location, reorder_point, notes, created_at, updated_at)
-         VALUES (?, ?, 'Uncategorized', ?, 0, ?, '', 0, 'Created from order receipt', ?, ?)`,
-        [item.sku, item.productName, item.unitCost, item.quantity, stamped, stamped]
+         VALUES (?, ?, 'Uncategorized', 0, 0, 0, '', 0, 'Created from order receipt', ?, ?)`,
+        [item.sku, item.productName, stamped, stamped]
       )
+      product = get<Record<string, SqlValue>>('SELECT * FROM products WHERE id = ?', [lastId()])!
     }
+    insertInventoryUnits(
+      Number(product.id),
+      item.quantity,
+      item.unitCost,
+      `Received from ${order.reference}`,
+      order.id
+    )
   }
 
   const landed = order.merchandiseValue + order.freightCost

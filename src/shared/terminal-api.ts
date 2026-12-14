@@ -8,10 +8,13 @@ import type {
   DealInput,
   GiftCard,
   GiftCardInput,
+  GiftCardOrderGroup,
   Order,
   OrderInput,
   OrderStatus,
   OrderTrackingDetail,
+  InventoryUnit,
+  InventoryUnitInput,
   Product,
   ProductInput,
   ScrapedOrderDraft,
@@ -26,6 +29,10 @@ export interface TerminalApi {
   listProducts: () => Promise<ApiResult<Product[]>>
   upsertProduct: (input: ProductInput, id?: number) => Promise<ApiResult>
   deleteProduct: (id: number) => Promise<ApiResult>
+  listInventoryUnits: (productId: number) => Promise<ApiResult<InventoryUnit[]>>
+  addInventoryUnits: (input: InventoryUnitInput) => Promise<ApiResult>
+  updateInventoryUnit: (id: number, unitCost: number, notes: string) => Promise<ApiResult>
+  deleteInventoryUnit: (id: number) => Promise<ApiResult>
   adjustStock: (id: number, delta: number, note: string) => Promise<ApiResult>
   recordSale: (id: number, quantity: number, unitPrice: number) => Promise<ApiResult>
   listOrders: () => Promise<ApiResult<Order[]>>
@@ -54,6 +61,12 @@ export interface TerminalApi {
   listGiftCards: (accountId?: number) => Promise<ApiResult<GiftCard[]>>
   upsertGiftCard: (input: GiftCardInput, id?: number) => Promise<ApiResult>
   deleteGiftCard: (id: number) => Promise<ApiResult>
+  listGiftCardOrderGroups: () => Promise<ApiResult<GiftCardOrderGroup[]>>
+  createGiftCardOrderGroup: (name: string, notes?: string) => Promise<ApiResult<number>>
+  deleteGiftCardOrderGroup: (id: number) => Promise<ApiResult>
+  addGiftCardToOrderGroup: (cardId: number, groupId: number) => Promise<ApiResult>
+  removeGiftCardFromOrderGroup: (cardId: number) => Promise<ApiResult>
+  createGiftCardOrderGroupAndAdd: (cardId: number, name: string) => Promise<ApiResult<number>>
   getDbPath: () => Promise<ApiResult<string>>
   onBooksUpdated: (callback: () => void) => () => void
 }

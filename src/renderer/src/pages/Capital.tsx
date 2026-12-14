@@ -97,12 +97,14 @@ export function Capital({
         <article className="card metric">
           <div className="label">Working</div>
           <div className="value">{money(dashboard.workingCapital, currency)}</div>
-          <div className="hint">Parked in live deals</div>
+          <div className="hint">
+            Inventory {money(dashboard.inventoryValue, currency)} + shipping {money(dashboard.inboundValue, currency)}
+          </div>
         </article>
         <article className="card metric">
           <div className="label">Total capital</div>
           <div className="value">{money(dashboard.totalCapital, currency)}</div>
-          <div className="hint">Sources + working</div>
+          <div className="hint">Available + inventory + shipping orders</div>
         </article>
         <article className="card metric">
           <div className="label">Inventory at cost</div>

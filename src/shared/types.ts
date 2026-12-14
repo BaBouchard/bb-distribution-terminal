@@ -1,4 +1,12 @@
-export type PageId = 'dashboard' | 'inventory' | 'orders' | 'capital' | 'gift_cards' | 'deals' | 'settings'
+export type PageId =
+  | 'dashboard'
+  | 'inventory'
+  | 'inventory_sku'
+  | 'orders'
+  | 'capital'
+  | 'gift_cards'
+  | 'deals'
+  | 'settings'
 
 export type GiftCardStatus = 'active' | 'spent' | 'expired'
 
@@ -10,6 +18,8 @@ export interface GiftCard {
   pin: string
   balance: number
   faceValue: number | null
+  discountPercent: number
+  orderGroupId: number | null
   purchasedAt: string | null
   expiresAt: string | null
   status: GiftCardStatus
@@ -25,10 +35,26 @@ export interface GiftCardInput {
   pin: string
   balance: number
   faceValue: number | null
+  discountPercent: number
   purchasedAt: string | null
   expiresAt: string | null
   status: GiftCardStatus
   notes: string
+}
+
+export type GiftCardOrderGroupStatus = 'open' | 'closed'
+
+export interface GiftCardOrderGroup {
+  id: number
+  name: string
+  status: GiftCardOrderGroupStatus
+  notes: string
+  createdAt: string
+  updatedAt: string
+  cardCount: number
+  faceTotal: number
+  discountPercent: number
+  cards: GiftCard[]
 }
 
 export type CapitalKind = 'cash' | 'gift_card' | 'line_of_credit' | 'credit_card' | 'other'
@@ -57,9 +83,15 @@ export interface Product {
   sku: string
   name: string
   category: string
+  /** Average on-hand unit cost (derived from inventory units). */
   unitCost: number
+  /** Estimated resell value for one unit of this SKU. */
   unitPrice: number
   quantity: number
+  /** Sum of on-hand unit costs. */
+  totalCost: number
+  /** quantity × estimated resell. */
+  totalPrice: number
   location: string
   reorderPoint: number
   notes: string
@@ -67,15 +99,31 @@ export interface Product {
   updatedAt: string
 }
 
+/** SKU shell — inventory units are added separately on the SKU page. */
 export interface ProductInput {
   sku: string
   name: string
   category: string
-  unitCost: number
+  /** Estimated resell value for one unit of this SKU. */
   unitPrice: number
-  quantity: number
   location: string
   reorderPoint: number
+  notes: string
+}
+
+export interface InventoryUnit {
+  id: number
+  productId: number
+  unitCost: number
+  notes: string
+  sourceOrderId: number | null
+  createdAt: string
+}
+
+export interface InventoryUnitInput {
+  productId: number
+  quantity: number
+  unitCost: number
   notes: string
 }
 
@@ -263,10 +311,18 @@ export interface ActivityItem {
 
 export interface DashboardData {
   availableCapital: number
+  /** Inventory at cost plus the cost of orders still shipping. */
   workingCapital: number
   totalCapital: number
   inventoryUnits: number
+  /** On-hand inventory at cost. */
   inventoryValue: number
+  /** Sum of estimated resell × quantity, for SKUs that have a resell set. */
+  inventoryResellValue: number
+  /** Estimated resell minus cost, for SKUs that have a resell set. */
+  inventoryExpectedProfit: number
+  /** On-hand units whose SKU has no estimated resell yet. */
+  inventoryUnpricedUnits: number
   inventorySkus: number
   inboundCount: number
   inboundUnits: number
