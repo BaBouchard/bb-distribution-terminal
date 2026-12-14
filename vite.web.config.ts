@@ -16,6 +16,10 @@ export default defineConfig({
     }
   },
   plugins: [react()],
+  build: {
+    outDir: resolve('dist/web'),
+    emptyOutDir: true
+  },
   server: {
     port: 5173,
     strictPort: true,

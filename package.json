@@ -11,6 +11,8 @@
     "dev:web": "concurrently -k -n api,ui -c blue,gold \"tsx watch src/server/dev.ts\" \"vite --config vite.web.config.ts\"",
     "dev:server": "tsx watch src/server/dev.ts",
     "dev:ui": "vite --config vite.web.config.ts",
+    "build:web": "vite build --config vite.web.config.ts",
+    "start:web": "tsx src/server/prod.ts",
     "build": "electron-vite build",
     "preview": "electron-vite preview",
     "build:win": "electron-vite build && electron-builder --win --x64 --publish never",
