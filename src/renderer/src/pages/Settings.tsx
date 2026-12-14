@@ -62,21 +62,21 @@ export function SettingsPage({
           <div className="theme-row">
             <div>
               <div className="theme-label">Appearance</div>
-              <div className="hint">Dark mode for the whole terminal, including the map</div>
+              <div className="hint">Dusk is blue-gray. Night is deeper blue and purple.</div>
             </div>
             <div className="theme-control">
-              <span className={`theme-side ${!form.darkMode ? 'active' : ''}`}>Light</span>
+              <span className={`theme-side ${!form.darkMode ? 'active' : ''}`}>Dusk</span>
               <button
                 type="button"
                 className={`theme-toggle ${form.darkMode ? 'on' : ''}`}
                 role="switch"
                 aria-checked={form.darkMode}
-                aria-label="Toggle dark mode"
+                aria-label="Toggle night appearance"
                 onClick={() => void toggleDarkMode()}
               >
                 <span className="theme-toggle-knob" />
               </button>
-              <span className={`theme-side ${form.darkMode ? 'active' : ''}`}>Dark</span>
+              <span className={`theme-side ${form.darkMode ? 'active' : ''}`}>Night</span>
             </div>
           </div>
           <p className="hint" style={{ margin: 0 }}>

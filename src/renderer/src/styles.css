@@ -1,59 +1,70 @@
 :root {
-  --white: #ffffff;
-  --black: #0a0a0a;
-  --black-soft: #141414;
-  --gold: #c9a227;
-  --gold-dark: #a88419;
-  --gold-light: #e2c04d;
-  --gold-pale: #f7f0dc;
-  --bg: var(--white);
-  --bg-raised: var(--white);
-  --bg-hover: #f7f7f7;
-  --bg-dark: var(--black);
-  --text: var(--black);
-  --text-on-dark: var(--white);
-  --line: rgba(201, 162, 39, 0.45);
-  --line-strong: rgba(10, 10, 10, 0.12);
-  --line-dark: rgba(255, 255, 255, 0.12);
-  --muted: #5a5a5a;
-  --danger: #8b2e2e;
-  --ok: #2d5a3a;
-  --info: #3d4f6a;
-  --shadow: 0 18px 50px rgba(0, 0, 0, 0.12);
+  color-scheme: dark;
+  --white: #1a2236;
+  --black: #eef2fb;
+  --black-soft: #243049;
+  --gold: #8ea2ff;
+  --gold-dark: #d5dcff;
+  --gold-light: #b7c4ff;
+  --gold-pale: rgba(142, 162, 255, 0.14);
+  --bg: #121826;
+  --bg-raised: #1a2236;
+  --bg-hover: #243049;
+  --bg-dark: #0d1320;
+  --text: #eef2fb;
+  --text-on-dark: #eef2fb;
+  --line: rgba(142, 162, 255, 0.32);
+  --line-strong: rgba(186, 198, 230, 0.14);
+  --line-dark: rgba(255, 255, 255, 0.08);
+  --muted: #a3b0c9;
+  --danger: #f0a0ad;
+  --ok: #7ddec0;
+  --info: #9ec5f5;
+  --shadow: 0 18px 40px rgba(6, 10, 22, 0.38);
   --sidebar: 248px;
-  --font: "Segoe UI", "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
-  --mono: "Cascadia Mono", "IBM Plex Mono", "Consolas", ui-monospace, monospace;
-  --input-bg: #ffffff;
-  --map-bg: #f7f0dc;
-  --on-gold: #0a0a0a;
+  --font: "Avenir Next", "Segoe UI", "SF Pro Display", ui-sans-serif, system-ui, sans-serif;
+  --mono: "SF Mono", "Cascadia Mono", "IBM Plex Mono", ui-monospace, monospace;
+  --input-bg: #141c2e;
+  --map-bg: #1b1f2a;
+  --on-gold: #101526;
+  --glow: rgba(110, 130, 230, 0.22);
+  --atmosphere:
+    radial-gradient(980px 520px at 8% -12%, rgba(72, 92, 168, 0.34), transparent 58%),
+    radial-gradient(820px 480px at 100% -8%, rgba(92, 70, 150, 0.22), transparent 52%),
+    var(--bg);
 }
 
 html[data-theme='dark'] {
   color-scheme: dark;
-  --white: #161616;
-  --black: #f3f3f3;
-  --black-soft: #1e1e1e;
-  --gold: #d4af37;
-  --gold-dark: #e2c04d;
-  --gold-light: #f0d978;
-  --gold-pale: #2a2416;
-  --bg: #101010;
-  --bg-raised: #161616;
-  --bg-hover: #222222;
-  --bg-dark: #0a0a0a;
-  --text: #f3f3f3;
-  --text-on-dark: #f3f3f3;
-  --line: rgba(212, 175, 55, 0.35);
-  --line-strong: rgba(255, 255, 255, 0.14);
-  --line-dark: rgba(255, 255, 255, 0.1);
-  --muted: #a8a8a8;
-  --danger: #c45c5c;
-  --ok: #5a9a6a;
-  --info: #7a8eae;
-  --shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
-  --input-bg: #1c1c1c;
-  --map-bg: #1a1814;
-  --on-gold: #0a0a0a;
+  --white: #14182b;
+  --black: #f2f4fb;
+  --black-soft: #222846;
+  --gold: #b7a6ff;
+  --gold-dark: #e4dcff;
+  --gold-light: #d2c6ff;
+  --gold-pale: rgba(183, 166, 255, 0.16);
+  --bg: #0c1020;
+  --bg-raised: #151b2e;
+  --bg-hover: #222846;
+  --bg-dark: #080b16;
+  --text: #f2f4fb;
+  --text-on-dark: #f2f4fb;
+  --line: rgba(183, 166, 255, 0.34);
+  --line-strong: rgba(196, 188, 230, 0.14);
+  --line-dark: rgba(255, 255, 255, 0.08);
+  --muted: #a7b0cc;
+  --danger: #f3a8b6;
+  --ok: #86e4c8;
+  --info: #b7d4ff;
+  --shadow: 0 22px 50px rgba(4, 6, 16, 0.5);
+  --input-bg: #101626;
+  --map-bg: #161a24;
+  --on-gold: #120f1e;
+  --glow: rgba(140, 110, 220, 0.28);
+  --atmosphere:
+    radial-gradient(1000px 540px at 0% -10%, rgba(88, 62, 150, 0.38), transparent 56%),
+    radial-gradient(860px 480px at 100% 0%, rgba(48, 72, 150, 0.28), transparent 50%),
+    var(--bg);
 }
 
 * {
@@ -69,9 +80,15 @@ body,
 
 body {
   font-family: var(--font);
-  background: var(--bg);
+  background: var(--atmosphere);
   color: var(--text);
   letter-spacing: 0.01em;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--gold-pale);
+  color: var(--text);
 }
 
 button,
@@ -86,11 +103,18 @@ button {
   cursor: pointer;
 }
 
+button,
+input,
+select,
+textarea {
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease, color 0.15s ease;
+}
+
 .app {
   display: grid;
   grid-template-columns: var(--sidebar) 1fr;
   min-height: 100%;
-  background: var(--bg);
+  background: transparent;
 }
 
 .sidebar {
@@ -98,8 +122,9 @@ button {
   padding: 22px 16px;
   display: flex;
   flex-direction: column;
-  background: var(--bg-raised);
+  background: color-mix(in srgb, var(--bg-dark) 78%, transparent);
   color: var(--text);
+  backdrop-filter: blur(16px);
 }
 
 .brand {
@@ -108,20 +133,22 @@ button {
   align-items: center;
   padding: 4px 8px 22px;
   border-bottom: 1px solid var(--line-strong);
-  margin-bottom: 8px;
+  margin-bottom: 14px;
 }
 
 .brand-mark {
-  width: 36px;
-  height: 36px;
-  border: 2px solid var(--gold);
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: 12px;
   display: grid;
   place-items: center;
-  color: var(--gold-dark);
+  color: var(--on-gold);
   font-family: var(--mono);
-  font-weight: 600;
-  font-size: 13px;
-  background: var(--gold-pale);
+  font-weight: 700;
+  font-size: 12px;
+  background: linear-gradient(160deg, var(--gold-light), var(--gold));
+  box-shadow: 0 8px 20px var(--glow);
 }
 
 .brand-copy .kicker {
@@ -135,7 +162,8 @@ button {
   margin: 2px 0 0;
   font-size: 15px;
   font-weight: 600;
-  color: var(--black);
+  color: var(--text);
+  letter-spacing: -0.02em;
 }
 
 .nav {
@@ -150,6 +178,7 @@ button {
   gap: 10px;
   width: 100%;
   border: 1px solid transparent;
+  border-radius: 12px;
   background: transparent;
   color: var(--muted);
   padding: 10px 12px;
@@ -158,16 +187,17 @@ button {
 }
 
 .nav-btn:hover {
-  color: var(--black);
+  color: var(--text);
   background: var(--bg-hover);
   border-color: var(--line-strong);
 }
 
 .nav-btn.active {
-  color: var(--black);
+  color: var(--text);
   background: var(--gold-pale);
-  border-color: var(--gold);
+  border-color: var(--line);
   font-weight: 600;
+  box-shadow: inset 0 0 0 1px transparent, 0 0 0 1px transparent;
 }
 
 .sidebar-foot {
@@ -184,7 +214,7 @@ button {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  background: var(--bg);
+  background: transparent;
 }
 
 .topbar {
@@ -193,15 +223,17 @@ button {
   align-items: center;
   justify-content: space-between;
   padding: 0 28px;
-  border-bottom: 2px solid var(--black);
-  background: var(--bg-raised);
+  border-bottom: 1px solid var(--line-strong);
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+  backdrop-filter: blur(16px);
 }
 
 .topbar h2 {
   margin: 0;
   font-size: 18px;
   font-weight: 600;
-  color: var(--black);
+  color: var(--text);
+  letter-spacing: -0.03em;
 }
 
 .topbar .clock {
@@ -221,15 +253,16 @@ button {
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--gold-dark);
-  border: 1px solid var(--gold);
+  border: 1px solid var(--line);
+  border-radius: 999px;
   background: var(--gold-pale);
-  padding: 4px 8px;
+  padding: 4px 10px;
 }
 
 .content {
   padding: 24px 28px 40px;
   overflow: auto;
-  background: var(--bg);
+  background: transparent;
 }
 
 .metrics {
@@ -239,9 +272,11 @@ button {
 }
 
 .card {
-  background: var(--bg-raised);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.045), transparent 38%),
+    var(--bg-raised);
   border: 1px solid var(--line-strong);
-  border-top: 3px solid var(--gold);
+  border-radius: 16px;
   padding: 16px 18px;
   box-shadow: var(--shadow);
 }
@@ -257,8 +292,9 @@ button {
   margin-top: 10px;
   font-family: var(--mono);
   font-size: 26px;
-  color: var(--black);
+  color: var(--text);
   font-weight: 600;
+  letter-spacing: -0.04em;
 }
 
 .metric .value.profit,
@@ -308,10 +344,10 @@ button {
 
 .section-title h3 {
   margin: 0;
-  font-size: 14px;
+  font-size: 13px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--black);
+  color: var(--text);
   font-weight: 600;
 }
 
@@ -328,6 +364,7 @@ button {
   min-width: 220px;
   background: var(--input-bg);
   border: 1px solid var(--line-strong);
+  border-radius: 12px;
   padding: 9px 12px;
   font-size: 13px;
   color: var(--text);
@@ -336,44 +373,49 @@ button {
 .search:focus {
   outline: none;
   border-color: var(--gold);
+  box-shadow: 0 0 0 3px var(--gold-pale);
 }
 
 .toolbar select {
   background: var(--input-bg);
   border: 1px solid var(--line-strong);
+  border-radius: 12px;
   padding: 9px 12px;
   font-size: 13px;
   color: var(--text);
 }
 
 .btn {
-  border: 1px solid var(--black);
-  background: transparent;
-  color: var(--black);
-  padding: 8px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bg-hover) 70%, transparent);
+  color: var(--text);
+  padding: 8px 14px;
   font-size: 12px;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
 }
 
 .btn:hover {
-  background: var(--gold-pale);
-  border-color: var(--gold-dark);
+  background: var(--bg-hover);
+  border-color: var(--line);
 }
 
 .btn.primary {
-  background: var(--gold);
+  background: linear-gradient(180deg, var(--gold-light), var(--gold));
   color: var(--on-gold);
-  border-color: var(--gold-dark);
-  font-weight: 600;
+  border-color: transparent;
+  font-weight: 700;
+  box-shadow: 0 8px 22px var(--glow);
 }
 
 .btn.primary:hover {
-  background: var(--gold-light);
+  background: linear-gradient(180deg, #ffffff, var(--gold-light));
+  color: var(--on-gold);
 }
 
 .btn.danger {
-  border-color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 55%, transparent);
   color: var(--danger);
   background: transparent;
 }
@@ -384,18 +426,19 @@ button {
 
 .btn.ghost {
   border-color: var(--line-strong);
-  color: var(--black);
+  color: var(--text);
 }
 
 .btn.small {
-  padding: 5px 8px;
+  padding: 5px 10px;
   font-size: 11px;
 }
 
 .table-wrap {
   overflow: auto;
   border: 1px solid var(--line-strong);
-  background: var(--bg-raised);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--bg-raised) 88%, transparent);
 }
 
 table {
@@ -406,7 +449,7 @@ table {
 
 th,
 td {
-  padding: 10px 12px;
+  padding: 11px 12px;
   text-align: left;
   border-bottom: 1px solid var(--line-strong);
   white-space: nowrap;
@@ -416,9 +459,13 @@ th {
   font-size: 11px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--black);
+  color: var(--muted);
   font-weight: 600;
-  background: var(--gold-pale);
+  background: color-mix(in srgb, var(--bg-dark) 55%, transparent);
+}
+
+tr:last-child td {
+  border-bottom: 0;
 }
 
 tr:hover td {
@@ -432,8 +479,9 @@ tr:hover td {
 .badge {
   display: inline-flex;
   align-items: center;
-  padding: 2px 8px;
+  padding: 3px 8px;
   border: 1px solid var(--line-strong);
+  border-radius: 999px;
   font-size: 11px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -449,7 +497,7 @@ tr:hover td {
 
 .badge.warn {
   color: var(--gold-dark);
-  border-color: var(--gold);
+  border-color: var(--line);
   background: var(--gold-pale);
 }
 
@@ -483,11 +531,13 @@ tr:hover td {
   height: 8px;
   background: var(--input-bg);
   border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  overflow: hidden;
 }
 
 .bar-fill {
   height: 100%;
-  background: linear-gradient(90deg, var(--gold-dark), var(--gold-light));
+  background: linear-gradient(90deg, var(--gold), var(--gold-light));
 }
 
 .activity {
@@ -535,17 +585,18 @@ tr:hover td {
 .overlay {
   position: fixed;
   inset: 0;
-  background: rgba(10, 10, 10, 0.55);
+  background: rgba(6, 8, 18, 0.72);
+  backdrop-filter: blur(8px);
   display: grid;
   place-items: center;
-  /* Must beat Leaflet pane z-indexes (up to ~700) if they ever leak. */
   z-index: 10000;
 }
 
 .modal {
   width: min(640px, calc(100% - 40px));
   background: var(--bg-raised);
-  border: 2px solid var(--black);
+  border: 1px solid var(--line);
+  border-radius: 18px;
   box-shadow: var(--shadow);
   padding: 22px;
 }
@@ -557,7 +608,8 @@ tr:hover td {
 .modal h3 {
   margin: 0 0 16px;
   font-size: 16px;
-  color: var(--black);
+  color: var(--text);
+  letter-spacing: -0.02em;
 }
 
 .form-grid {
@@ -585,6 +637,7 @@ select,
 textarea {
   background: var(--input-bg);
   border: 1px solid var(--line-strong);
+  border-radius: 10px;
   padding: 9px 10px;
   font-size: 13px;
   color: var(--text);
@@ -595,6 +648,12 @@ select:focus,
 textarea:focus {
   outline: none;
   border-color: var(--gold);
+  box-shadow: 0 0 0 3px var(--gold-pale);
+}
+
+select option {
+  background: var(--bg-raised);
+  color: var(--text);
 }
 
 textarea {
@@ -637,8 +696,9 @@ textarea {
   font-family: var(--mono);
   font-size: 22px;
   margin-top: 6px;
-  color: var(--black);
+  color: var(--text);
   font-weight: 600;
+  letter-spacing: -0.03em;
 }
 
 .line-items {
@@ -676,8 +736,8 @@ textarea {
   height: 400px;
   width: 100%;
   border: 1px solid var(--line-strong);
+  border-radius: 14px;
   background: var(--map-bg);
-  /* Trap Leaflet pane z-indexes (200–700) so they cannot cover siblings/modals. */
   position: relative;
   z-index: 0;
   isolation: isolate;
@@ -691,8 +751,9 @@ textarea {
   max-width: 260px;
   padding: 10px 28px 10px 12px;
   background: var(--bg-raised);
-  border: 1px solid var(--line-strong);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
   color: var(--text);
   font-size: 12px;
   line-height: 1.45;
@@ -711,12 +772,12 @@ textarea {
   content: '';
   position: absolute;
   left: 50%;
-  bottom: -7px;
+  bottom: -6px;
   width: 12px;
   height: 12px;
   background: var(--bg-raised);
-  border-right: 1px solid var(--line-strong);
-  border-bottom: 1px solid var(--line-strong);
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
   transform: translateX(-50%) rotate(45deg);
 }
 
@@ -744,8 +805,9 @@ textarea {
 
 .map-see-more {
   margin-top: 8px;
-  padding: 4px 8px;
+  padding: 4px 10px;
   border: 1px solid var(--line-strong);
+  border-radius: 999px;
   background: var(--bg-raised);
   color: var(--text);
   font-size: 11px;
@@ -754,6 +816,7 @@ textarea {
 
 .map-see-more:hover {
   background: var(--gold-pale);
+  border-color: var(--line);
 }
 
 .linkish {
@@ -764,6 +827,7 @@ textarea {
   color: var(--gold-dark);
   font-size: inherit;
   text-decoration: underline;
+  text-underline-offset: 2px;
   cursor: pointer;
 }
 
@@ -793,9 +857,10 @@ textarea {
   gap: 10px;
   max-height: 320px;
   overflow: auto;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
   padding: 12px;
-  background: var(--gold-pale);
+  background: var(--input-bg);
 }
 
 .tracking-event {
@@ -814,7 +879,7 @@ textarea {
 
 .tracking-event-body strong {
   display: block;
-  color: var(--black);
+  color: var(--text);
   font-weight: 600;
 }
 
@@ -830,6 +895,7 @@ textarea {
   gap: 2px;
   padding: 8px 10px;
   border: 1px solid var(--line-strong);
+  border-radius: 12px;
   background: var(--gold-pale);
   font-size: 12px;
 }
@@ -848,9 +914,10 @@ textarea {
 .account-amt {
   font-family: var(--mono);
   font-size: 24px;
-  color: var(--black);
+  color: var(--text);
   font-weight: 600;
   margin-top: 4px;
+  letter-spacing: -0.03em;
 }
 
 .account-actions {
@@ -866,9 +933,9 @@ textarea {
 
 .account-card-link:hover,
 .account-card-link:focus-visible {
-  border-color: var(--gold);
+  border-color: var(--line);
   outline: none;
-  box-shadow: 0 0 0 1px var(--gold);
+  box-shadow: 0 0 0 1px var(--line);
 }
 
 .row-actions {
@@ -878,7 +945,7 @@ textarea {
 }
 
 .sku-link {
-  color: var(--gold-dark, var(--gold));
+  color: var(--gold-dark);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -888,7 +955,7 @@ textarea {
 }
 
 .inventory-row-link:hover td {
-  background: color-mix(in srgb, var(--gold) 8%, transparent);
+  background: var(--gold-pale);
 }
 
 .cost-layer-row {
@@ -898,7 +965,7 @@ textarea {
 }
 
 .gift-status-active {
-  background: var(--ok-bg, color-mix(in srgb, var(--ok) 18%, transparent));
+  background: color-mix(in srgb, var(--ok) 18%, transparent);
 }
 
 .gift-status-spent {
@@ -906,7 +973,7 @@ textarea {
 }
 
 .gift-status-expired {
-  background: color-mix(in srgb, #8b2e2e 18%, transparent);
+  background: color-mix(in srgb, var(--danger) 18%, transparent);
 }
 
 .import-preview {
@@ -938,6 +1005,30 @@ textarea {
 
 .map-stage .leaflet-container {
   outline: none !important;
+}
+
+.leaflet-bar {
+  border: 0 !important;
+  border-radius: 12px !important;
+  overflow: hidden;
+  box-shadow: var(--shadow);
+}
+
+.leaflet-bar a,
+.leaflet-bar a:hover {
+  background: var(--bg-raised) !important;
+  color: var(--text) !important;
+  border-bottom-color: var(--line-strong) !important;
+}
+
+.leaflet-control-attribution {
+  background: rgba(12, 16, 32, 0.72) !important;
+  color: var(--muted) !important;
+  border-radius: 8px 0 0 0;
+}
+
+.leaflet-control-attribution a {
+  color: var(--gold-dark) !important;
 }
 
 .theme-row {
@@ -985,6 +1076,7 @@ textarea {
   height: 30px;
   padding: 0;
   border: 1px solid var(--line-strong);
+  border-radius: 999px;
   background: var(--input-bg);
   cursor: pointer;
   flex-shrink: 0;
@@ -996,18 +1088,20 @@ textarea {
   left: 3px;
   width: 22px;
   height: 22px;
-  background: var(--gold);
-  border: 1px solid var(--gold-dark);
+  border-radius: 999px;
+  background: var(--gold-light);
+  border: 0;
   transition: transform 0.16s ease;
 }
 
 .theme-toggle.on {
   background: var(--gold-pale);
-  border-color: var(--gold);
+  border-color: var(--line);
 }
 
 .theme-toggle.on .theme-toggle-knob {
   transform: translateX(22px);
+  background: var(--gold);
 }
 
 @media (max-width: 1200px) {

@@ -6,15 +6,13 @@ import type { ShipmentPin } from '@shared/types'
 import { ShipmentDetailModal } from './ShipmentDetailModal'
 
 const STATUS_COLOR: Record<string, string> = {
-  processing: '#3d4f6a',
-  shipped: '#c9a227',
-  delivered: '#2d5a3a',
-  cancelled: '#8b2e2e',
-  received: '#5a5a5a'
+  processing: '#8eb4f0',
+  shipped: '#b7a6ff',
+  delivered: '#7ddec0',
+  cancelled: '#f0a0ad',
+  received: '#93a0bd'
 }
 
-const ESRI_LIGHT = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}'
-const ESRI_LIGHT_LABELS = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}'
 const ESRI_DARK = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'
 const ESRI_DARK_LABELS = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}'
 
@@ -46,10 +44,10 @@ function hasValidCoords(pin: ShipmentPin): boolean {
   return true
 }
 
-function createBaseTiles(darkMode: boolean): L.LayerGroup {
+function createBaseTiles(_darkMode: boolean): L.LayerGroup {
   const attribution = 'Tiles &copy; Esri'
-  const base = L.tileLayer(darkMode ? ESRI_DARK : ESRI_LIGHT, { attribution, maxZoom: 16 })
-  const labels = L.tileLayer(darkMode ? ESRI_DARK_LABELS : ESRI_LIGHT_LABELS, { maxZoom: 16 })
+  const base = L.tileLayer(ESRI_DARK, { attribution, maxZoom: 16 })
+  const labels = L.tileLayer(ESRI_DARK_LABELS, { maxZoom: 16 })
   return L.layerGroup([base, labels])
 }
 
@@ -122,7 +120,7 @@ export function ShipmentMap({
     const bounds: L.LatLngExpression[] = []
 
     for (const pin of located) {
-      const color = STATUS_COLOR[pin.status] || '#d4a017'
+      const color = STATUS_COLOR[pin.status] || '#b7a6ff'
       const marker = L.circleMarker([pin.lat as number, pin.lng as number], {
         radius: 5,
         color,
