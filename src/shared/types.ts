@@ -6,6 +6,7 @@ export type PageId =
   | 'capital'
   | 'gift_cards'
   | 'deals'
+  | 'sourcing'
   | 'settings'
 
 export type GiftCardStatus = 'active' | 'spent' | 'expired'

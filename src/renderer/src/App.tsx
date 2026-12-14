@@ -8,6 +8,7 @@ import { Inventory } from './pages/Inventory'
 import { InventorySku } from './pages/InventorySku'
 import { Orders } from './pages/Orders'
 import { SettingsPage } from './pages/Settings'
+import { Sourcing } from './pages/Sourcing'
 import type {
   CapitalAccount,
   CapitalEvent,
@@ -29,6 +30,7 @@ const TITLES: Record<PageId, string> = {
   capital: 'Capital desk',
   gift_cards: 'Gift card desk',
   deals: 'Working capital deals',
+  sourcing: 'Sourcing desk',
   settings: 'Terminal settings'
 }
 
@@ -238,6 +240,7 @@ export default function App(): JSX.Element {
       {page === 'deals' ? (
         <Deals deals={deals} accounts={accounts} currency={settings.currency} onRefresh={refresh} />
       ) : null}
+      {page === 'sourcing' ? <Sourcing currency={settings.currency} /> : null}
       {page === 'settings' ? <SettingsPage settings={settings} dbPath={dbPath} onRefresh={refresh} /> : null}
     </Layout>
   )

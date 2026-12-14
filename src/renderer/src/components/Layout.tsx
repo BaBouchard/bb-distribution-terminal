@@ -5,6 +5,7 @@ import {
   ClipboardList,
   Landmark,
   LayoutDashboard,
+  Search,
   Settings
 } from 'lucide-react'
 import type { PageId } from '@shared/types'
@@ -15,6 +16,7 @@ const NAV: { id: PageId; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'orders', label: 'Orders', icon: ClipboardList },
   { id: 'capital', label: 'Capital', icon: Landmark },
   { id: 'deals', label: 'Deals', icon: ArrowLeftRight },
+  { id: 'sourcing', label: 'Sourcing', icon: Search },
   { id: 'settings', label: 'Settings', icon: Settings }
 ]
 

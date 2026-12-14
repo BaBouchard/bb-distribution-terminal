@@ -980,6 +980,71 @@ textarea {
   margin-top: 8px;
 }
 
+.sourcing-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sourcing-card h3 {
+  margin: 0;
+  font-size: 16px;
+  letter-spacing: -0.02em;
+  font-weight: 600;
+}
+
+.sourcing-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sourcing-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.sourcing-stats .label {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+.sourcing-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.sourcing-link {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 148px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--input-bg);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.sourcing-link:hover {
+  border-color: var(--line);
+  background: var(--gold-pale);
+}
+
+.sourcing-store {
+  font-size: 13px;
+  font-weight: 600;
+}
+
 .import-warnings {
   margin: 12px 0 0;
   padding-left: 18px;
@@ -1111,7 +1176,8 @@ textarea {
   .grid-2,
   .split,
   .map-grid,
-  .account-grid {
+  .account-grid,
+  .sourcing-stats {
     grid-template-columns: 1fr;
   }
 }
