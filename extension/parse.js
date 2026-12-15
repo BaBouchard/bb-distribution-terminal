@@ -56,16 +56,18 @@ function parseMoney(raw) {
 }
 
 function compact(value) {
-  return String(value || '').replace(/[\s-]+/g, '').toUpperCase()
+  return String(value || '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
 }
 
 function looksLikeCode(value) {
   const code = compact(value)
   if (!/^[A-Z0-9]{8,24}$/.test(code)) return false
   if (!/\d/.test(code)) return false
+  if (/[A-Z]{6,}/.test(code)) return false
   if (/^(19|20)\d{6}$/.test(code)) return false
-  if (/^\d{10,11}$/.test(code)) return false
-  if (/^\d{5}$/.test(code)) return false
+  if (/^\d+$/.test(code)) return code.length >= 12 && code.length <= 19
   return true
 }
 
@@ -134,56 +136,79 @@ function pushCard(cards, seen, card) {
   })
 }
 
+function retailerNear(text, fallback) {
+  const source = String(text || '')
+  let best = ''
+  let bestAt = -1
+  for (const brand of RETAILERS) {
+    const at = source.toLowerCase().lastIndexOf(brand.toLowerCase())
+    if (at > bestAt) {
+      best = brand
+      bestAt = at
+    }
+  }
+  return best ? cleanRetailer(best) : fallback
+}
+
+function addCodeAt(cards, seen, blob, index, raw, fallbackRetailer) {
+  if (!looksLikeCode(raw)) return
+  const before = blob.slice(Math.max(0, index - 240), index)
+  const after = blob.slice(index, Math.min(blob.length, index + String(raw).length + 120))
+  const nearby = dollars(before)
+  const amount = nearby.length ? nearby[nearby.length - 1] : dollars(after)[0] || 0
+  pushCard(cards, seen, {
+    retailer: retailerNear(before, fallbackRetailer),
+    code: raw,
+    pin: firstPin(after),
+    balance: amount
+  })
+}
+
 export function parseGiftCards(scan) {
   const retailer = guessRetailer(scan)
   const discount = pageDiscount(haystack(scan))
   const cards = []
   const seen = new Set()
-  const blob = haystack(scan)
+  const blob = haystack(scan).replace(/(?:^|\n)((?:\d{4}[ \t]*)(?:\n\d{4}[ \t]*){2,4})/g, (block) =>
+    block.replace(/\n/g, ' ')
+  )
+  const giftPage = /gift\s*card|e-?gift|\bpin\b|claim\s*code|redemption/i.test(blob)
 
   const labeled =
-    /(?:card\s*(?:number|code|#|no\.?)|claim\s*code|redemption\s*code)\s*[:#-]?\s*([A-Z0-9][A-Z0-9 -]{7,30})/gi
-  for (const match of blob.matchAll(labeled)) {
-    if (!looksLikeCode(match[1])) continue
-    const before = blob.slice(Math.max(0, match.index - 220), match.index)
-    const after = blob.slice(match.index, match.index + match[0].length + 90)
-    const nearby = dollars(before)
-    const amount = nearby.length ? nearby[nearby.length - 1] : dollars(after)[0] || 0
-    pushCard(cards, seen, { retailer, code: match[1], pin: firstPin(after), balance: amount })
+    /(?:card\s*(?:number|code|#|no\.?|id)|claim\s*code|redemption\s*(?:code|number)?|certificate\s*(?:number|code)|e-?gift\s*(?:code|number)|(?:^|\n)\s*(?:code|number))\s*[:#-]?\s*([A-Z0-9][A-Z0-9 .•·\-–—]{7,44})/gi
+  for (const match of blob.matchAll(labeled)) addCodeAt(cards, seen, blob, match.index, match[1], retailer)
+
+  if (giftPage) {
+    const grouped =
+      /\b((?:\d{4}[\s.•·\-–—]+){3}\d{3,7}|[A-Z0-9]{4}(?:[\s.\-–—][A-Z0-9]{4}){2,5}|\d{13,19})\b/gi
+    for (const match of blob.matchAll(grouped)) addCodeAt(cards, seen, blob, match.index, match[1], retailer)
+    for (const line of blob.split('\n')) {
+      const trimmed = line.trim()
+      if (trimmed.length > 44) continue
+      const at = blob.indexOf(trimmed)
+      addCodeAt(cards, seen, blob, Math.max(0, at), trimmed, retailer)
+    }
   }
 
   for (const input of scan.inputs || []) {
     const label = input.label || ''
-    if (CODE_RE.test(label) && looksLikeCode(input.value)) {
-      pushCard(cards, seen, { retailer, code: input.value, pin: '', balance: 0 })
+    const value = input.value || ''
+    if (!looksLikeCode(value)) continue
+    if (CODE_RE.test(label) || giftPage || /code|number|card|pin/i.test(label)) {
+      pushCard(cards, seen, { retailer, code: value, pin: '', balance: 0 })
     }
   }
 
-  for (const input of scan.inputs || []) {
-    if (!PIN_RE.test(input.label || '') || !looksLikePin(input.value)) continue
+  const pinInputs = (scan.inputs || []).filter((input) => PIN_RE.test(input.label || '') && looksLikePin(input.value))
+  for (const input of pinInputs) {
     const open = cards.find((card) => card.code && !card.pin)
     if (open) open.pin = compact(input.value)
   }
-
-  if (!cards.length && /gift\s*card|e-?gift/i.test(blob.slice(0, 4000))) {
-    const loose = /\b([A-Z0-9]{4}(?:[ -][A-Z0-9]{4}){2,4})\b/gi
-    for (const match of blob.matchAll(loose)) {
-      if (!looksLikeCode(match[1])) continue
-      const before = blob.slice(Math.max(0, match.index - 160), match.index)
-      const after = blob.slice(match.index, match.index + match[0].length + 70)
-      const nearby = dollars(before)
-      pushCard(cards, seen, {
-        retailer,
-        code: match[1],
-        pin: firstPin(after),
-        balance: nearby.length ? nearby[nearby.length - 1] : 0
-      })
-    }
-  }
-
-  if (!cards.length) {
-    const inputCodes = (scan.inputs || []).map((input) => input.value).filter(looksLikeCode)
-    for (const code of inputCodes) pushCard(cards, seen, { retailer, code, pin: '', balance: 0 })
+  if (pinInputs.length === 1 && cards.length === 1 && !cards[0].pin) cards[0].pin = compact(pinInputs[0].value)
+  if (pinInputs.length > 1 && pinInputs.length === cards.length) {
+    cards.forEach((card, index) => {
+      if (!card.pin) card.pin = compact(pinInputs[index].value)
+    })
   }
 
   const amounts = [...new Set(dollars(blob).filter((value) => value >= 5))]
@@ -193,13 +218,11 @@ export function parseGiftCards(scan) {
     if (!card.retailer) card.retailer = retailer
   }
 
-  if (!cards.length && /gift\s*card|e-?gift/i.test(`${scan.title}\n${(scan.headings || []).join('\n')}`)) {
-    const qtyMatch = blob.match(/\b(\d{1,3})\s+(?:gift\s*cards|cards|egifts)\b/i)
-    const qty = qtyMatch ? Math.min(50, Number(qtyMatch[1])) : 1
+  if (!cards.length && giftPage) {
+    const qtyMatch = blob.match(/\b(\d{1,3})\s+(?:e-?gift\s*)?(?:gift\s*)?cards?\b|\b(?:qty|quantity)\s*[:x]?\s*(\d{1,3})\b/i)
+    const qty = Math.min(50, Number(qtyMatch?.[1] || qtyMatch?.[2] || 1))
     const balance = onlyAmount || dollars(blob)[0] || 0
-    for (let i = 0; i < qty; i += 1) {
-      cards.push({ retailer, code: '', pin: '', balance, discount })
-    }
+    for (let i = 0; i < qty; i += 1) cards.push({ retailer, code: '', pin: '', balance, discount })
   }
 
   return {

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "BB Distribution Terminal",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Read a gift card purchase or item order in the page you are on and add it to the terminal.",
   "action": {
     "default_popup": "popup.html",

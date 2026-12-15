@@ -65,13 +65,33 @@ async function scanPage() {
   if (!tab?.id || !tab.url || /^(chrome|edge|about|chrome-extension):/i.test(tab.url)) {
     throw new Error('Open the order page in this tab, then try again.')
   }
-  await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['scan.js'] })
-  const [result] = await chrome.scripting.executeScript({
-    target: { tabId: tab.id },
-    func: () => window.__bbScan()
-  })
-  if (!result?.result) throw new Error('The page could not be read.')
-  return result.result
+  const target = { tabId: tab.id, allFrames: true }
+  let results = []
+  try {
+    await chrome.scripting.executeScript({ target, files: ['scan.js'] })
+    results = await chrome.scripting.executeScript({
+      target,
+      func: () => (window.__bbScan ? window.__bbScan() : null)
+    })
+  } catch {
+    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['scan.js'] })
+    results = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: () => (window.__bbScan ? window.__bbScan() : null)
+    })
+  }
+  const scans = results.map((item) => item.result).filter(Boolean)
+  if (!scans.length) throw new Error('The page could not be read.')
+  const [primary] = scans
+  return {
+    ...primary,
+    headings: scans.flatMap((scan) => scan.headings || []).slice(0, 20),
+    text: scans.map((scan) => scan.text || '').join('\n\n'),
+    hidden: scans.flatMap((scan) => scan.hidden || []),
+    inputs: scans.flatMap((scan) => scan.inputs || []).slice(0, 300),
+    jsonLd: scans.flatMap((scan) => scan.jsonLd || []).slice(0, 20),
+    blocks: scans.flatMap((scan) => scan.blocks || []).slice(0, 200)
+  }
 }
 
 function field(value, attrs) {
