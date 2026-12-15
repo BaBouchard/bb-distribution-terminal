@@ -62,29 +62,30 @@ export function Sourcing({ currency }: { currency: string }): JSX.Element {
         />
       </div>
 
-      <div className="sourcing-list">
+      <div className="sourcing-grid">
         {deals.length === 0 ? <div className="card empty">No sourcing deals match that search.</div> : null}
         {deals.map((deal) => {
           const low = bestPrice(deal)
           const gain = spread(deal)
           return (
             <article className="card sourcing-card" key={deal.id}>
+              <img className="sourcing-photo" src={deal.image} alt="" />
               <div className="sourcing-head">
                 <h3>{deal.title}</h3>
                 <span className="badge ok">+{money(gain, currency)}</span>
               </div>
               <div className="sourcing-stats">
-                <div>
-                  <div className="label">Retail</div>
-                  <div className="num">{money(deal.retail, currency)}</div>
+                <div className="sourcing-stat">
+                  <span className="label">Retail</span>
+                  <span className="num">{money(deal.retail, currency)}</span>
                 </div>
-                <div>
-                  <div className="label">{sourcingClient.name} pays</div>
-                  <div className="num">{money(deal.clientPays, currency)}</div>
+                <div className="sourcing-stat">
+                  <span className="label">Pays</span>
+                  <span className="num">{money(deal.clientPays, currency)}</span>
                 </div>
-                <div>
-                  <div className="label">Cheapest now</div>
-                  <div className="num profit">{money(low, currency)}</div>
+                <div className="sourcing-stat">
+                  <span className="label">Cheapest now</span>
+                  <span className="num profit">{money(low, currency)}</span>
                 </div>
               </div>
               <div className="sourcing-links">
@@ -101,7 +102,7 @@ export function Sourcing({ currency }: { currency: string }): JSX.Element {
                     >
                       <span className="sourcing-store">{link.store}</span>
                       <span className="num">{money(link.price, currency)}</span>
-                      <span className="hint">{link.source === 'client' ? 'Their link' : 'Also found'}</span>
+                      {link.source === 'found' ? <span className="hint">Also found</span> : null}
                     </a>
                   ))}
               </div>

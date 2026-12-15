@@ -19,7 +19,7 @@ function createWindow(): void {
     minHeight: 720,
     show: false,
     autoHideMenuBar: true,
-    backgroundColor: '#121826',
+    backgroundColor: '#171222',
     title: 'BB Distribution Terminal',
     icon: join(__dirname, '../../build/icon.png'),
     webPreferences: {
