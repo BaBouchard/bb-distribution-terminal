@@ -8,6 +8,7 @@ import type {
   DealInput,
   GiftCard,
   GiftCardInput,
+  GiftCardMarketRate,
   GiftCardOrderGroup,
   Order,
   OrderInput,
@@ -19,6 +20,7 @@ import type {
   ProductInput,
   ScrapedOrderDraft,
   Settings,
+  SourcingCatalog,
   TrackingUpdate
 } from './types'
 
@@ -59,6 +61,7 @@ export interface TerminalApi {
   adjustAccount: (id: number, delta: number, note: string) => Promise<ApiResult>
   listCapitalEvents: () => Promise<ApiResult<CapitalEvent[]>>
   listGiftCards: (accountId?: number) => Promise<ApiResult<GiftCard[]>>
+  giftCardRates: () => Promise<ApiResult<GiftCardMarketRate[]>>
   upsertGiftCard: (input: GiftCardInput, id?: number) => Promise<ApiResult>
   deleteGiftCard: (id: number) => Promise<ApiResult>
   listGiftCardOrderGroups: () => Promise<ApiResult<GiftCardOrderGroup[]>>
@@ -68,5 +71,6 @@ export interface TerminalApi {
   removeGiftCardFromOrderGroup: (cardId: number) => Promise<ApiResult>
   createGiftCardOrderGroupAndAdd: (cardId: number, name: string) => Promise<ApiResult<number>>
   getDbPath: () => Promise<ApiResult<string>>
+  refreshSourcing: () => Promise<ApiResult<SourcingCatalog>>
   onBooksUpdated: (callback: () => void) => () => void
 }

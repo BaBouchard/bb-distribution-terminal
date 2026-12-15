@@ -58,6 +58,15 @@ export interface GiftCardOrderGroup {
   cards: GiftCard[]
 }
 
+export interface GiftCardMarketRate {
+  retailer: string
+  retailerImage: string
+  discount: number | null
+  seller: string
+  offerUrl: string
+  logoUrl: string
+}
+
 export type CapitalKind = 'cash' | 'gift_card' | 'line_of_credit' | 'credit_card' | 'other'
 
 export interface CapitalAccount {
@@ -340,6 +349,29 @@ export interface Settings {
   currency: string
   trackingApiKey: string
   darkMode: boolean
+}
+
+export interface SourcingLink {
+  store: string
+  price: number
+  url: string
+  source: 'client' | 'found'
+}
+
+export interface SourcingDeal {
+  id: string
+  title: string
+  image: string
+  retail: number
+  clientPays: number
+  links: SourcingLink[]
+}
+
+export interface SourcingCatalog {
+  name: string
+  checkedOn: string
+  reviewed: number
+  deals: SourcingDeal[]
 }
 
 export interface ApiResult<T = void> {

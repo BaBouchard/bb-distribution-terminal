@@ -69,7 +69,8 @@ export function GiftCards({
   orderGroups,
   currency,
   onBack,
-  onRefresh
+  onRefresh,
+  embedded = false
 }: {
   account: CapitalAccount
   cards: GiftCard[]
@@ -77,6 +78,7 @@ export function GiftCards({
   currency: string
   onBack: () => void
   onRefresh: () => Promise<void>
+  embedded?: boolean
 }): JSX.Element {
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<SortKey>('retailer')
@@ -207,11 +209,13 @@ export function GiftCards({
 
   return (
     <>
-      <div className="toolbar">
-        <button className="btn ghost" onClick={onBack}>
-          ← Capital
-        </button>
-        <div className="badge">{account.name}</div>
+      <div className="toolbar" style={embedded ? { marginTop: 18 } : undefined}>
+        {embedded ? null : (
+          <button className="btn ghost" onClick={onBack}>
+            ← Capital
+          </button>
+        )}
+        {embedded ? null : <div className="badge">{account.name}</div>}
         <input
           className="search"
           placeholder="Search retailer, code, notes, order group"
@@ -245,7 +249,7 @@ export function GiftCards({
         <article className="card metric">
           <div className="label">Active balance</div>
           <div className="value">{money(activeTotal, currency)}</div>
-          <div className="hint">Rolls up to this capital source</div>
+          <div className="hint">{embedded ? 'Balance still on the cards' : 'Rolls up to this capital source'}</div>
         </article>
         <article className="card metric">
           <div className="label">Cards shown</div>

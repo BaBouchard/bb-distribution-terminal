@@ -50,6 +50,7 @@ export function createWebApi(): TerminalApi {
     adjustAccount: (id, delta, note) => rpc('accounts:adjust', [id, delta, note]),
     listCapitalEvents: () => rpc('capital:list'),
     listGiftCards: (accountId) => rpc('giftCards:list', [accountId]),
+    giftCardRates: () => rpc('giftCards:rates'),
     upsertGiftCard: (input, id) => rpc('giftCards:upsert', [input, id]),
     deleteGiftCard: (id) => rpc('giftCards:delete', [id]),
     listGiftCardOrderGroups: () => rpc('giftCardGroups:list'),
@@ -59,6 +60,7 @@ export function createWebApi(): TerminalApi {
     removeGiftCardFromOrderGroup: (cardId) => rpc('giftCardGroups:removeCard', [cardId]),
     createGiftCardOrderGroupAndAdd: (cardId, name) => rpc('giftCardGroups:createAndAdd', [cardId, name]),
     getDbPath: () => rpc('app:dbPath'),
+    refreshSourcing: () => rpc('sourcing:refresh'),
     onBooksUpdated: (callback) => {
       const source = new EventSource('/events/books')
       source.onmessage = (event) => {

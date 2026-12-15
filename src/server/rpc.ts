@@ -245,6 +245,11 @@ export async function handleRpc(
       return wrap(() => listCapitalEvents())
     case 'giftCards:list':
       return wrap(() => listGiftCards(args[0] as number | undefined))
+    case 'giftCards:rates':
+      return wrapAsync(async () => {
+        const { giftCardMarketRates } = await import('./cardbear')
+        return giftCardMarketRates()
+      })
     case 'giftCards:upsert':
       return wrap(() => {
         upsertGiftCard(args[0] as GiftCardInput, args[1] as number | undefined)
@@ -286,6 +291,11 @@ export async function handleRpc(
       })
     case 'app:dbPath':
       return wrap(() => getDbPath())
+    case 'sourcing:refresh':
+      return wrapAsync(async () => {
+        const { refreshSourcingCatalog } = await import('./sourcing-refresh')
+        return refreshSourcingCatalog()
+      })
     default:
       return { ok: false, error: `Unknown method: ${method}` }
   }

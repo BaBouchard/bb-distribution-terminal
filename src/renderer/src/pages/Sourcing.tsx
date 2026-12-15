@@ -5,6 +5,7 @@ import rokuLogo from '../assets/retailers/roku.svg'
 import walmartLogo from '../assets/retailers/walmart.svg'
 import { sourcingClient, type SourcingDeal } from '../data/sourcing'
 import { money } from '../lib/format'
+import type { SourcingCatalog } from '@shared/types'
 
 const RETAILER_LOGOS: { match: (store: string) => boolean; src: string }[] = [
   { match: (store) => store.startsWith('walmart'), src: walmartLogo },
@@ -28,18 +29,33 @@ function spread(deal: SourcingDeal): number {
 
 export function Sourcing({ currency }: { currency: string }): JSX.Element {
   const [query, setQuery] = useState('')
+  const [catalog, setCatalog] = useState<SourcingCatalog>(sourcingClient)
+  const [refreshing, setRefreshing] = useState(false)
+  const [refreshError, setRefreshError] = useState('')
   const deals = useMemo(() => {
     const needle = query.trim().toLowerCase()
-    return [...sourcingClient.deals]
+    return [...catalog.deals]
       .filter((deal) => {
         if (!needle) return true
         const haystack = [deal.title, ...deal.links.map((link) => link.store)].join(' ').toLowerCase()
         return haystack.includes(needle)
       })
       .sort((a, b) => spread(b) - spread(a))
-  }, [query])
+  }, [catalog, query])
 
-  const bestSpread = sourcingClient.deals.reduce((max, deal) => Math.max(max, spread(deal)), 0)
+  const bestSpread = catalog.deals.reduce((max, deal) => Math.max(max, spread(deal)), 0)
+
+  async function refreshDeals(): Promise<void> {
+    setRefreshing(true)
+    setRefreshError('')
+    const result = await window.api.refreshSourcing()
+    setRefreshing(false)
+    if (!result.ok || !result.data) {
+      setRefreshError(result.error || 'Could not refresh deals')
+      return
+    }
+    setCatalog(result.data)
+  }
 
   return (
     <div>
@@ -47,14 +63,14 @@ export function Sourcing({ currency }: { currency: string }): JSX.Element {
         <article className="card metric">
           <div className="label">Client</div>
           <div className="value" style={{ fontSize: 22 }}>
-            {sourcingClient.name}
+            {catalog.name}
           </div>
           <div className="hint">Buys these at a set price</div>
         </article>
         <article className="card metric">
           <div className="label">Deals still cheap</div>
-          <div className="value">{sourcingClient.deals.length}</div>
-          <div className="hint">{sourcingClient.reviewed} active deals checked</div>
+          <div className="value">{catalog.deals.length}</div>
+          <div className="hint">{catalog.reviewed} active deals checked</div>
         </article>
         <article className="card metric">
           <div className="label">Best spread</div>
@@ -64,8 +80,8 @@ export function Sourcing({ currency }: { currency: string }): JSX.Element {
       </div>
 
       <p className="hint">
-        Prices checked {sourcingClient.checkedOn}. A Points4Days deal is listed only when a linked store is still
-        selling it for less than {sourcingClient.name} pays. Their store links are kept, along with any other store found
+        Prices checked {catalog.checkedOn}. A Points4Days deal is listed only when a linked store is still
+        selling it for less than {catalog.name} pays. Their store links are kept, along with any other store found
         below that price.
       </p>
 
@@ -76,7 +92,11 @@ export function Sourcing({ currency }: { currency: string }): JSX.Element {
           placeholder="Search item or store"
           onChange={(event) => setQuery(event.target.value)}
         />
+        <button className="btn" type="button" disabled={refreshing} onClick={() => void refreshDeals()}>
+          {refreshing ? 'Refreshing' : 'Refresh deals'}
+        </button>
       </div>
+      {refreshError ? <p className="hint">{refreshError}</p> : null}
 
       <div className="sourcing-grid">
         {deals.length === 0 ? <div className="card empty">No sourcing deals match that search.</div> : null}

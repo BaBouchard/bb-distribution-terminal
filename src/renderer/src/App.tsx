@@ -3,7 +3,6 @@ import { Layout } from './components/Layout'
 import { Capital } from './pages/Capital'
 import { Dashboard } from './pages/Dashboard'
 import { Deals } from './pages/Deals'
-import { GiftCards } from './pages/GiftCards'
 import { Inventory } from './pages/Inventory'
 import { InventorySku } from './pages/InventorySku'
 import { Orders } from './pages/Orders'
@@ -11,7 +10,6 @@ import { SettingsPage } from './pages/Settings'
 import { Sourcing } from './pages/Sourcing'
 import type {
   CapitalAccount,
-  CapitalEvent,
   DashboardData,
   Deal,
   GiftCard,
@@ -27,7 +25,7 @@ const TITLES: Record<PageId, string> = {
   inventory: 'Inventory desk',
   inventory_sku: 'SKU units',
   orders: 'Orders',
-  capital: 'Capital desk',
+  capital: 'Gift cards',
   gift_cards: 'Gift card desk',
   deals: 'Working capital deals',
   sourcing: 'Sourcing desk',
@@ -56,14 +54,12 @@ const emptyDashboard: DashboardData = {
 
 export default function App(): JSX.Element {
   const [page, setPage] = useState<PageId>('dashboard')
-  const [giftCardsAccountId, setGiftCardsAccountId] = useState<number | null>(null)
   const [inventorySkuId, setInventorySkuId] = useState<number | null>(null)
   const [dashboard, setDashboard] = useState<DashboardData>(emptyDashboard)
   const [products, setProducts] = useState<Product[]>([])
   const [orders, setOrders] = useState<Order[]>([])
   const [deals, setDeals] = useState<Deal[]>([])
   const [accounts, setAccounts] = useState<CapitalAccount[]>([])
-  const [events, setEvents] = useState<CapitalEvent[]>([])
   const [giftCards, setGiftCards] = useState<GiftCard[]>([])
   const [giftCardOrderGroups, setGiftCardOrderGroups] = useState<GiftCardOrderGroup[]>([])
   const [settings, setSettings] = useState<Settings>({
@@ -82,7 +78,6 @@ export default function App(): JSX.Element {
       orderList,
       dealList,
       accountList,
-      eventList,
       giftCardList,
       giftCardGroupList,
       settingsResult,
@@ -93,7 +88,6 @@ export default function App(): JSX.Element {
       window.api.listOrders(),
       window.api.listDeals(),
       window.api.listAccounts(),
-      window.api.listCapitalEvents(),
       window.api.listGiftCards(),
       window.api.listGiftCardOrderGroups(),
       window.api.getSettings(),
@@ -106,7 +100,6 @@ export default function App(): JSX.Element {
       orderList,
       dealList,
       accountList,
-      eventList,
       giftCardList,
       giftCardGroupList,
       settingsResult,
@@ -122,7 +115,6 @@ export default function App(): JSX.Element {
     setOrders(orderList.data)
     setDeals(dealList.data)
     setAccounts(accountList.data)
-    setEvents(eventList.data)
     setGiftCards(giftCardList.data)
     setGiftCardOrderGroups(giftCardGroupList.data)
     setSettings(settingsResult.data)
@@ -143,14 +135,7 @@ export default function App(): JSX.Element {
     root.style.colorScheme = settings.darkMode ? 'dark' : 'light'
   }, [settings.darkMode])
 
-  const giftAccount =
-    accounts.find((account) => account.id === giftCardsAccountId) ||
-    accounts.find((account) => account.kind === 'gift_card') ||
-    null
-
-  const accountGiftCards = giftAccount
-    ? giftCards.filter((card) => card.accountId === giftAccount.id)
-    : []
+  const giftAccount = accounts.find((account) => account.kind === 'gift_card') || null
 
   const inventorySku = products.find((product) => product.id === inventorySkuId) || null
 
@@ -206,36 +191,14 @@ export default function App(): JSX.Element {
           onRefresh={refresh}
         />
       ) : null}
-      {page === 'capital' ? (
+      {page === 'capital' || page === 'gift_cards' ? (
         <Capital
-          dashboard={dashboard}
-          accounts={accounts}
-          events={events}
-          currency={settings.currency}
-          onRefresh={refresh}
-          onOpenGiftCards={(accountId) => {
-            setGiftCardsAccountId(accountId)
-            setPage('gift_cards')
-          }}
-        />
-      ) : null}
-      {page === 'gift_cards' && giftAccount ? (
-        <GiftCards
           account={giftAccount}
-          cards={accountGiftCards}
+          cards={giftCards}
           orderGroups={giftCardOrderGroups}
           currency={settings.currency}
-          onBack={() => setPage('capital')}
           onRefresh={refresh}
         />
-      ) : null}
-      {page === 'gift_cards' && !giftAccount ? (
-        <div className="card">
-          <p className="hint">No gift card capital source yet. Add one on the Capital desk.</p>
-          <button className="btn primary" onClick={() => setPage('capital')}>
-            Back to Capital
-          </button>
-        </div>
       ) : null}
       {page === 'deals' ? (
         <Deals deals={deals} accounts={accounts} currency={settings.currency} onRefresh={refresh} />

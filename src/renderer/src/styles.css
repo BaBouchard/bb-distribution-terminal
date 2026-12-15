@@ -264,6 +264,51 @@ textarea {
   padding: 16px 18px;
 }
 
+.rate-retailer {
+  width: 100%;
+  aspect-ratio: 8 / 5;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #fff;
+  display: grid;
+  place-items: center;
+}
+
+.rate-retailer img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.rate-seller {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  min-height: 28px;
+}
+
+.rate-seller img {
+  height: 22px;
+  width: auto;
+  max-width: 88px;
+  object-fit: contain;
+  background: #fff;
+  border-radius: 6px;
+  padding: 2px 4px;
+}
+
+.rate-seller a {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.rate-seller a:hover {
+  color: var(--gold-dark);
+}
+
 .metric .label {
   font-size: 11px;
   letter-spacing: 0.14em;
@@ -471,9 +516,13 @@ tr:hover td {
 }
 
 .badge.ok {
-  color: var(--ok);
-  border-color: color-mix(in srgb, var(--ok) 40%, transparent);
-  background: color-mix(in srgb, var(--ok) 14%, transparent);
+  color: #10241c;
+  border-color: transparent;
+  background: var(--ok);
+}
+
+.btn:disabled {
+  opacity: 0.55;
 }
 
 .badge.warn {

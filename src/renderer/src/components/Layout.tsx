@@ -14,7 +14,7 @@ const NAV: { id: PageId; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'inventory', label: 'Inventory', icon: Boxes },
   { id: 'orders', label: 'Orders', icon: ClipboardList },
-  { id: 'capital', label: 'Capital', icon: Landmark },
+  { id: 'capital', label: 'Gift cards', icon: Landmark },
   { id: 'deals', label: 'Deals', icon: ArrowLeftRight },
   { id: 'sourcing', label: 'Sourcing', icon: Search },
   { id: 'settings', label: 'Settings', icon: Settings }

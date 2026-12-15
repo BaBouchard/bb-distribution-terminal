@@ -258,6 +258,20 @@ function syncGiftCardAccountBalance(accountId: number): void {
   capitalEvent('gift_card_sync', delta, 0, 'Synced gift card balances', accountId)
 }
 
+function ensureGiftCardAccount(): number {
+  const existing = get<{ id: number }>(
+    "SELECT id FROM capital_accounts WHERE kind = 'gift_card' ORDER BY id LIMIT 1"
+  )
+  if (existing) return Number(existing.id)
+  const stamped = nowIso()
+  run(
+    `INSERT INTO capital_accounts (name, kind, available, credit_limit, notes, created_at, updated_at)
+     VALUES ('Gift cards', 'gift_card', 0, NULL, '', ?, ?)`,
+    [stamped, stamped]
+  )
+  return lastId()
+}
+
 function requireGiftCardAccount(accountId: number): CapitalAccount {
   const account = get<Record<string, SqlValue>>('SELECT * FROM capital_accounts WHERE id = ?', [accountId])
   if (!account) throw new Error('Capital source not found')
@@ -1260,7 +1274,8 @@ export function listGiftCards(accountId?: number): GiftCard[] {
 }
 
 export function upsertGiftCard(input: GiftCardInput, id?: number): void {
-  requireGiftCardAccount(input.accountId)
+  const accountId = input.accountId > 0 ? requireGiftCardAccount(input.accountId).id : ensureGiftCardAccount()
+  input = { ...input, accountId }
   if (!input.retailer.trim()) throw new Error('Retailer is required')
   if (!Number.isFinite(input.balance) || input.balance < 0) throw new Error('Balance must be zero or more')
   const discountPercent = Math.min(100, Math.max(0, Number(input.discountPercent) || 0))
