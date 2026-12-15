@@ -1,6 +1,22 @@
 import { useMemo, useState, type JSX } from 'react'
+import amazonLogo from '../assets/retailers/amazon.svg'
+import pcrichardLogo from '../assets/retailers/pcrichard.svg'
+import rokuLogo from '../assets/retailers/roku.svg'
+import walmartLogo from '../assets/retailers/walmart.svg'
 import { sourcingClient, type SourcingDeal } from '../data/sourcing'
 import { money } from '../lib/format'
+
+const RETAILER_LOGOS: { match: (store: string) => boolean; src: string }[] = [
+  { match: (store) => store.startsWith('walmart'), src: walmartLogo },
+  { match: (store) => store.startsWith('amazon'), src: amazonLogo },
+  { match: (store) => store.startsWith('roku'), src: rokuLogo },
+  { match: (store) => store.includes('richard'), src: pcrichardLogo }
+]
+
+function retailerLogo(store: string): string | null {
+  const name = store.toLowerCase()
+  return RETAILER_LOGOS.find((logo) => logo.match(name))?.src ?? null
+}
 
 function bestPrice(deal: SourcingDeal): number {
   return Math.min(...deal.links.map((link) => link.price))
@@ -49,8 +65,8 @@ export function Sourcing({ currency }: { currency: string }): JSX.Element {
 
       <p className="hint">
         Prices checked {sourcingClient.checkedOn}. A Points4Days deal is listed only when a linked store is still
-        selling it for less than {sourcingClient.name} pays. Their links are kept, and any other store found below that
-        price is marked “also found.”
+        selling it for less than {sourcingClient.name} pays. Their store links are kept, along with any other store found
+        below that price.
       </p>
 
       <div className="toolbar">
@@ -69,11 +85,11 @@ export function Sourcing({ currency }: { currency: string }): JSX.Element {
           const gain = spread(deal)
           return (
             <article className="card sourcing-card" key={deal.id}>
-              <img className="sourcing-photo" src={deal.image} alt="" />
-              <div className="sourcing-head">
-                <h3>{deal.title}</h3>
-                <span className="badge ok">+{money(gain, currency)}</span>
+              <div className="sourcing-photo-wrap">
+                <img className="sourcing-photo" src={deal.image} alt="" />
+                <span className="badge ok sourcing-spread">+{money(gain, currency)}</span>
               </div>
+              <h3 className="sourcing-title">{deal.title}</h3>
               <div className="sourcing-stats">
                 <div className="sourcing-stat">
                   <span className="label">Retail</span>
@@ -88,23 +104,34 @@ export function Sourcing({ currency }: { currency: string }): JSX.Element {
                   <span className="num profit">{money(low, currency)}</span>
                 </div>
               </div>
-              <div className="sourcing-links">
+              <div className="sourcing-retailers">
                 {deal.links
                   .slice()
                   .sort((a, b) => a.price - b.price)
-                  .map((link) => (
-                    <a
-                      key={link.url}
-                      className="sourcing-link"
-                      href={link.url}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      <span className="sourcing-store">{link.store}</span>
-                      <span className="num">{money(link.price, currency)}</span>
-                      {link.source === 'found' ? <span className="hint">Also found</span> : null}
-                    </a>
-                  ))}
+                  .map((link) => {
+                    const logo = retailerLogo(link.store)
+                    const label = `${link.store}, ${money(link.price, currency)}${
+                      link.source === 'found' ? ', also found' : ''
+                    }`
+                    return (
+                      <a
+                        key={link.url}
+                        className="sourcing-retailer"
+                        href={link.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        aria-label={label}
+                        title={label}
+                      >
+                        {logo ? (
+                          <img className="sourcing-logo" src={logo} alt="" />
+                        ) : (
+                          <span className="sourcing-logo sourcing-logo-fallback">{link.store.slice(0, 1)}</span>
+                        )}
+                        <span className="num">{money(link.price, currency)}</span>
+                      </a>
+                    )
+                  })}
               </div>
             </article>
           )
