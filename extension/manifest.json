@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "BB Distribution Terminal",
+  "version": "1.0.0",
+  "description": "Read a gift card purchase or item order in the page you are on and add it to the terminal.",
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "BB Distribution Terminal",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": ["activeTab", "scripting", "storage"],
+  "host_permissions": [
+    "http://127.0.0.1:3847/*",
+    "http://localhost:3847/*",
+    "http://127.0.0.1:5173/*",
+    "http://localhost:5173/*",
+    "https://bb-distribution-terminal-production.up.railway.app/*"
+  ]
+}

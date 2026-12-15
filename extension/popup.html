@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>BB Terminal</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>
+      <div class="mark">BB</div>
+      <div>
+        <div class="kicker">BB Distribution</div>
+        <h1>Terminal</h1>
+      </div>
+      <span id="status" class="status">Checking</span>
+    </header>
+
+    <main id="app"></main>
+
+    <footer>
+      <label class="target">
+        Books
+        <select id="target">
+          <option value="local">This computer</option>
+          <option value="hosted">Hosted site</option>
+        </select>
+      </label>
+      <button id="open" type="button" class="link">Open terminal</button>
+    </footer>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>
